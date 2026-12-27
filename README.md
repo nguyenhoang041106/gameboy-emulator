@@ -8,7 +8,7 @@ Planned: you open a `.gb` file of your own, play with the keyboard, save and loa
 
 The processor, a Sharp SM83, complete and checked:
 
-- all 245 instructions, the 256 more that follow the byte `CB`, and the eleven bytes that are no instruction and hang the machine
+- all 500 instructions, 256 of them after the byte `CB`, and the eleven bytes that are no instruction and hang the machine
 - the four flags, also in the odd cases (`DAA`, `ADD SP,e`, the short rotations of A)
 - the time of every instruction, and in which machine cycle it reads or writes memory
 - `EI` with its delay of one instruction
