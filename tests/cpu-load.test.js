@@ -71,8 +71,8 @@ test('LDH (n),A and LDH A,(n) reach the page ff00', () => {
 });
 
 test('LD (C),A and LD A,(C) reach the page ff00 through C', () => {
-  assert.equal(run([0xe2], { a: 0x77, c: 0x81 }).memory[0xff81], 0x77);
-  assert.equal(run([0xf2], { c: 0x81 }, { 0xff81: 0x77 }).r.a, 0x77);
+  assert.equal(run([0xe2], { a: 0x77, c: 0x82 }).memory[0xff82], 0x77);
+  assert.equal(run([0xf2], { c: 0x82 }, { 0xff82: 0x77 }).r.a, 0x77);
 });
 
 test('LD (nn),A and LD A,(nn) reach any address', () => {
@@ -81,8 +81,8 @@ test('LD (nn),A and LD A,(nn) reach any address', () => {
 });
 
 test('LD (nn),SP stores the low byte first', () => {
-  const { memory } = run([0x08, 0x00, 0xc0], { sp: 0xfff8 });
-  assert.deepEqual([memory[0xc000], memory[0xc001]], [0xf8, 0xff]);
+  const { memory } = run([0x08, 0x00, 0xc0], { sp: 0xfef9 });
+  assert.deepEqual([memory[0xc000], memory[0xc001]], [0xf9, 0xfe]);
 });
 
 test('LD SP,HL copies HL', () => {
@@ -107,6 +107,11 @@ for (const [push, pop, pair] of [[0xc5, 0xc1, 'bc'], [0xd5, 0xd1, 'de'], [0xe5, 
 
 test('POP AF drops the lower four bits of F', () => {
   assert.equal(run([0xf1], { sp: 0xc000 }, { 0xc000: [0xff, 0x12] }).r.af, 0x12f0);
+});
+
+test('the stack also works from an odd address', () => {
+  const { r, memory } = run([0xc5], { bc: 0x1234, sp: 0xd001 });
+  assert.deepEqual([memory[0xd000], memory[0xcfff], r.sp], [0x12, 0x34, 0xcfff]);
 });
 
 test('the stack wraps round at the ends of memory', () => {

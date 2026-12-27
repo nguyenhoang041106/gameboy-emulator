@@ -11,7 +11,8 @@ export class FlatBus {
 }
 
 export const hex = (n, digits = 2) => n.toString(16).padStart(digits, '0');
-export const flags = (f) => [[Z, 'Z'], [N, 'N'], [H, 'H'], [C, 'C']].map(([bit, name]) => (f & bit ? name : '-')).join('');
+/** The flags as text, for example "Z--C". The lower four bits of F must never be set. */
+export const flags = (f) => (f & 0x0f ? `lower bits set: ${hex(f)}` : '') + [[Z, 'Z'], [N, 'N'], [H, 'H'], [C, 'C']].map(([bit, name]) => (f & bit ? name : '-')).join('');
 
 const START = 0x0100;
 

@@ -2,9 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as alu from '../src/cpu/alu.js';
 import { Registers, Z, N, H, C } from '../src/cpu/registers.js';
-
-const hex = (n) => n.toString(16).padStart(2, '0');
-const flags = (f) => [[Z, 'Z'], [N, 'N'], [H, 'H'], [C, 'C']].map(([bit, name]) => (f & bit ? name : '-')).join('');
+import { hex, flags } from './helpers-cpu.js';
 
 /** Runs one operation on A and says what A and the flags became, for example "10 --H-". */
 function onA(operation, a, value, f = 0) {
@@ -179,6 +177,7 @@ table('ADD HL', [
   ['a carry out of bit 11 sets H', () => addHL(0x0fff, 0x0001), '1000 --H-'],
   ['a carry out of bit 7 sets nothing', () => addHL(0x00ff, 0x0001), '0100 ----'],
   ['a carry out of bit 15 sets C', () => addHL(0xf000, 0x2000), '1000 ---C'],
+  ['the largest sums without a carry set nothing', () => addHL(0xf7ff, 0x0800), 'ffff ----'],
   ['wrapping to zero does not set Z', () => addHL(0x8000, 0x8000), '0000 ---C'],
   ['an old Z stays, an old N goes', () => addHL(0x0001, 0x0001, Z | N), '0002 Z---'],
 ]);
