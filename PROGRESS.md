@@ -15,7 +15,7 @@ Agreed limits: original Game Boy only, no sound, no games included or downloaded
 
 - Version 0.2.0. 326 tests pass.
 - Compared with the memory of mGBA 0.10.2: 90 made-up cartridges of every supported chip and size, 2.7 million reads between random writes. Every read was the same, apart from the places listed below. The comparison of the processor from batch 1 still gives the same result.
-- 944 deliberate mistakes were put into the new code: the tests notice 820. The others were read one by one: they change nothing that a game can notice, or only values that the start-up program leaves to chance.
+- 944 deliberate mistakes were put into the new code: the tests notice 820. The others were read one by one: so far they change nothing that a game can notice, or only values that the start-up program leaves to chance.
 - Speed: 100 to 170 times that of a real Game Boy for processor and memory together, in Node.js on the build computer. The screen will take most of that.
 
 Where this emulator differs from mGBA, on purpose, because the hardware descriptions (Pan Docs and GBEDG) say so:
