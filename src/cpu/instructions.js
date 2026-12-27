@@ -132,8 +132,8 @@ OPERANDS.forEach((operand, y) => {
 define(0xf3, (cpu) => { cpu.ime = false; }); // DI
 define(0xfb, (cpu) => { cpu.imeSoon = true; }); // EI
 define(0xd9, (cpu) => { jump(cpu, cpu.pop()); cpu.ime = true; }); // RETI
-define(0x76, (cpu) => { cpu.halted = true; });
-define(0x10, (cpu) => { cpu.next(); cpu.stopped = true; });
+define(0x76, (cpu) => { cpu.halt(); });
+define(0x10, (cpu) => { cpu.stop(); });
 for (const code of [0xd3, 0xdb, 0xdd, 0xe3, 0xe4, 0xeb, 0xec, 0xed, 0xf4, 0xfc, 0xfd]) {
   define(code, (cpu) => { cpu.locked = true; });
 }

@@ -44,6 +44,10 @@ const bus = {
     memory[address] = value;
   },
   idle() {},
+  sleep() {},
+  interrupts: () => 0,
+  buttonHeld: () => false,
+  resetDivider() {},
 };
 let cpu, instructions = 0;
 

@@ -39,7 +39,7 @@ test('RETI returns and allows interrupts at once', () => {
 test('HALT makes the processor wait while time goes on', () => {
   const { cpu, r, took, bus } = run([HALT, 0x3c], {}, {}, 5);
   assert.deepEqual([cpu.halted, r.pc, r.a, took], [true, 0x0101, 0, 5]);
-  assert.deepEqual(bus.trace, ['r0100', '-', '-', '-', '-']);
+  assert.deepEqual(bus.trace, ['r0100', 'r0101', 'r0101', 'r0101', 'r0101']);
 });
 
 test('after HALT the processor goes on with the next instruction once it is woken', () => {

@@ -5,11 +5,40 @@
 | 1 | Processor: registers, flags, every instruction, cycle counts | done |
 | 2 | Memory map, cartridges and their memory chips (MBC) | done |
 | 3 | Picture: tiles, sprites, screen | done |
-| 4 | Buttons, timer, interrupts | not started |
+| 4 | Buttons, timer, interrupts | done |
 | 5 | Save states, accuracy fixes | not started |
 | 6 | Page, guide, final review | not started |
 
 Agreed limits: original Game Boy only, no sound, no games included or downloaded.
+
+## State after batch 4
+
+- Version 0.4.0. 436 tests pass.
+- Compared with mGBA 0.10.2: 20,000 made-up programs with random settings of the timer and the interrupts, `HALT`, `EI`, `DI`, every way back from a routine, and reads of the buttons. They took 44,000 interrupts and wrote down 350,000 values, all the same, apart from the cases listed below, which the programs leave out. The comparisons from batches 1 to 3 still give the same results.
+- This comparison found two faults in our timing, both of one cycle and both corrected: an interrupt that comes while the next instruction is fetched is taken before that instruction, and `HALT` ends one cycle sooner than it did.
+- 440 deliberate mistakes were put into the new and changed files: the tests notice 401. The other 39 were read one by one and change nothing that a game can notice.
+- Speed: about 20 times that of a real Game Boy with 40 sprites and the window on the screen, in Node.js on the build computer.
+
+Where this emulator differs from mGBA, on purpose, because the hardware descriptions (Pan Docs, GBEDG and SonoSooS' notes on the processor) say so:
+
+- Writing to the timer in the one cycle between its overflow and its new start calls off both the start and the interrupt. In mGBA they still happen.
+- `EI` and then `HALT` while an interrupt waits: its routine comes back to `HALT`. In mGBA it comes back to the instruction after it.
+- The buttons ask for their interrupt when the number of pressed buttons that the game sees goes from none to some. mGBA asks again for every further button.
+- Changing the speed of the timer leaves the divider alone. In mGBA it shifts it by up to three cycles.
+
+Not settled, because mGBA does it differently and the descriptions do not name the case:
+
+- When the timer asks for its interrupt while another one already begins, we choose between them at the end of the fourth of the five cycles. mGBA chooses a little earlier.
+- When clearing the divider makes the timer overflow, the interrupt comes one cycle sooner here than in mGBA.
+- After the fault of `HALT`, mGBA takes one cycle less than we do.
+
+Only described, not compared: `STOP`, the link cable and where the divider stands at the start.
+
+Known to be simpler than the real machine, for batch 5 if it matters:
+
+- After `STOP` the machine goes on at once. The real one needs a moment until its clock is steady, and its screen goes blank meanwhile.
+- Opposite directions can be held together, which the cross on a real Game Boy does not allow. The page will have to prevent it.
+- Pressing a button works at once and cleanly. On the real machine the contacts bounce.
 
 ## State after batch 3
 
@@ -67,8 +96,6 @@ Where the descriptions disagree or are silent:
 
 - The picture is worked out but not shown anywhere yet, and nothing has run in a browser. The first page comes with a later batch.
 - No real game and no published test program for the Game Boy has been run; those come as ROM files, and none were downloaded. Only made-up programs have run.
-- The registers of the timer and the buttons are there, but what they control comes in batch 4. The picture asks for its interrupts, but the processor does not answer them yet.
 - What a game saves on its cartridge is lost when the program ends. Keeping it comes with the save states in batch 5.
 - The clock of an MBC3 runs with the emulated machine, so it stands still while the emulator is closed.
-- `HALT` and `STOP` stop the processor, but nothing wakes it yet. Waking, the fault that makes the processor read a byte twice after `HALT`, and the jump to an interrupt belong to batch 4.
-- `STOP` always skips the byte after it and takes 2 cycles. On the real machine that depends on the buttons and on waiting interrupts.
+- A second Game Boy on the link cable is not planned.

@@ -88,3 +88,60 @@ test('a program copies itself to the memory at ff80 and runs there', () => {
   assert.equal(hex(gameboy.cpu.r.b), '42');
   assert.equal(hex(gameboy.cpu.r.pc, 4), 'ff84');
 });
+
+/** A game that sets up its interrupts at 0150 and has a routine for some of them. */
+const withInterrupts = (routines, program) => start({ bytes: { ...routines, 0x0100: [0x00, 0xc3, 0x50, 0x01], 0x0150: program } });
+const runFor = (gameboy, cycles) => { while (gameboy.cpu.cycles < cycles) gameboy.step(); };
+
+test('a game sleeps with HALT and counts the pictures in the interrupt', () => {
+  const gameboy = withInterrupts({ 0x0040: [0x04, 0xd9] }, [ // inc b; reti
+    0x06, 0x00, 0xaf, 0xe0, 0x0f, //    ld b,0; no old requests
+    0x3e, 0x01, 0xe0, 0xff, 0xfb, //    only the end of the picture; ei
+    0x76, 0x0c, 0x18, 0xfc, //          halt; inc c; and again
+  ]);
+  const { c } = gameboy.cpu.r;
+  runFor(gameboy, 10 * 17556);
+  assert.equal(gameboy.cpu.r.b, 10);
+  assert.equal(gameboy.cpu.r.c - c, 10, 'it woke up as often');
+  assert.equal(gameboy.bus.ppu.frames, 10);
+});
+
+test('the timer interrupts a game at a steady pace', () => {
+  const gameboy = withInterrupts({ 0x0050: [0x04, 0xd9] }, [
+    0x06, 0x00, 0xaf, 0xe0, 0x0f,
+    0x3e, 0xc0, 0xe0, 0x06, 0xe0, 0x05, // 64 steps
+    0x3e, 0x05, 0xe0, 0x07, //             of 4 cycles
+    0x3e, 0x04, 0xe0, 0xff, 0xfb, 0x18, 0xfe,
+  ]);
+  runFor(gameboy, 256 * 100 + 60);
+  assert.equal(gameboy.cpu.r.b, 100);
+});
+
+test('a game reads the buttons and is interrupted by them', () => {
+  const gameboy = withInterrupts({ 0x0060: [0xf0, 0x00, 0x47, 0xd9] }, [ // ldh a,(00); ld b,a; reti
+    0x3e, 0x10, 0xe0, 0x00, 0xaf, 0xe0, 0x0f,
+    0x3e, 0x10, 0xe0, 0xff, 0xfb, 0x76, 0x18, 0xfd,
+  ]);
+  runFor(gameboy, 1000);
+  assert.equal(gameboy.cpu.halted, true);
+  gameboy.press('start');
+  runFor(gameboy, 1100);
+  assert.equal(hex(gameboy.cpu.r.b), 'd7');
+  gameboy.release('start');
+  assert.equal(hex(gameboy.bus.peek(0xff00)), 'df');
+});
+
+test('after STOP nothing moves on but the clock of the cartridge, until a button is pressed', () => {
+  const gameboy = start({ type: 0x10, ramCode: 3, bytes: { 0x0100: [0x00, 0xc3, 0x50, 0x01], 0x0150: [0x10, 0x00, 0x3c, 0x18, 0xfd] } });
+  runFor(gameboy, 20);
+  const { ppu, timer } = gameboy.bus, before = [ppu.line, ppu.dot, timer.counter];
+  const { cycles } = gameboy.cartridge.clock;
+  runFor(gameboy, 20000);
+  assert.deepEqual([ppu.line, ppu.dot, timer.counter], before);
+  assert.equal(gameboy.bus.peek(0xff04), 0);
+  assert.equal(gameboy.cartridge.clock.cycles - cycles, 20000 - 20);
+  const { a } = gameboy.cpu.r;
+  gameboy.press('a');
+  gameboy.step();
+  assert.equal(gameboy.cpu.r.a, a + 1);
+});

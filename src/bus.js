@@ -1,13 +1,17 @@
+import { Buttons } from './buttons.js';
 import { IoRegisters } from './io.js';
+import { Link } from './link.js';
 import { Ppu } from './ppu.js';
+import { Timer } from './timer.js';
 
-const DMA = 0xff46, DMA_LENGTH = 160;
+const P1 = 0x00, SC = 0x02, DIV = 0x04, TAC = 0x07, REQUESTS = 0x0f, DMA = 0x46; // registers, from ff00 on
+const DMA_LENGTH = 160;
 
 /**
  * Everything the processor can reach, at its place in the 64 KB of addresses.
  *
- * The processor calls exactly one of `read`, `write` and `idle` in every machine
- * cycle, and each of them first lets that cycle pass for the rest of the machine.
+ * The processor calls exactly one of `read`, `write`, `idle` and `sleep` in every
+ * machine cycle, and each of them first lets that cycle pass for the rest of the machine.
  */
 export class Bus {
   vram = new Uint8Array(0x2000); // what the picture is made of
@@ -18,6 +22,9 @@ export class Bus {
   interruptsOn = 0; // ffff: which interrupts the game wants
 
   ppu = new Ppu(this.vram, this.oam, this.io.values);
+  timer = new Timer(this.io.values);
+  buttons = new Buttons(this.io.values);
+  link = new Link(this.io.values);
 
   // The machine can copy 160 bytes to the sprites by itself (its name is OAM DMA).
   dmaPlace = DMA_LENGTH; // the next byte to copy
@@ -46,9 +53,27 @@ export class Bus {
   /** One machine cycle passes. */
   idle() {
     this.cartridge.clock?.tick();
+    this.timer.tick();
+    this.link.tick(this.timer.counter);
     if (this.dmaPlace < DMA_LENGTH || this.dmaWait > 0 || this.dmaBusy) this.copySprites();
     this.ppu.tick(this.dmaBusy);
   }
+
+  /** One machine cycle passes after STOP, when only the clock of the cartridge goes on. */
+  sleep() { this.cartridge.clock?.tick(); }
+
+  // What the processor has to know besides the memory
+
+  /** The interrupts that are both requested and wanted, one bit for each. */
+  interrupts() { return this.io.values[REQUESTS] & this.interruptsOn & 0x1f; }
+
+  acknowledge(bit) { this.io.values[REQUESTS] &= ~bit; }
+
+  buttonHeld() { return this.buttons.isAnyVisible(); }
+
+  resetDivider() { this.timer.written(DIV); }
+
+  // The picture and the copy keep the processor off some places
 
   /** Whether the processor cannot reach a place now because the picture is made from it. */
   isLocked(address) {
@@ -66,7 +91,7 @@ export class Bus {
   /** One cycle of the copy. A new one begins two cycles after the write; until then an older one goes on. */
   copySprites() {
     if (this.dmaWait > 0 && --this.dmaWait === 0) {
-      const page = this.io.values[DMA & 0x7f];
+      const page = this.io.values[DMA];
       this.dmaSource = (page < 0xe0 ? page : page - 0x20) << 8;
       this.dmaPlace = 0;
     }
@@ -104,7 +129,10 @@ export class Bus {
   writeRegister(offset, value) {
     const old = this.io.values[offset];
     this.io.write(offset, value);
-    if (offset === (DMA & 0x7f)) this.dmaWait = 2;
+    if (offset === P1) this.buttons.update();
+    else if (offset === SC) this.link.started();
+    else if (offset >= DIV && offset <= TAC) this.timer.written(offset, old);
+    else if (offset === DMA) this.dmaWait = 2;
     else if (offset >= 0x40 && offset < 0x46) this.ppu.written(offset, old);
   }
 }

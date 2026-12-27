@@ -8,6 +8,14 @@ export class FlatBus {
   read(address) { this.trace.push(`r${hex(address, 4)}`); return this.memory[address]; }
   write(address, value) { this.trace.push(`w${hex(address, 4)}=${hex(value)}`); this.memory[address] = value; }
   idle() { this.trace.push('-'); }
+  sleep() { this.trace.push('z'); }
+
+  // Interrupts, with their registers at the usual places, and one button
+  button = false;
+  interrupts() { return this.memory[0xff0f] & this.memory[0xffff] & 0x1f; }
+  acknowledge(bit) { this.memory[0xff0f] &= ~bit; }
+  buttonHeld() { return this.button; }
+  resetDivider() { this.trace.push('div'); }
 }
 
 export const hex = (n, digits = 2) => n.toString(16).padStart(digits, '0');

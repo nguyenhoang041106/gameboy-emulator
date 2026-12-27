@@ -17,4 +17,8 @@ export class GameBoy {
 
   /** Runs one instruction and hands back the machine cycles it took. */
   step() { return this.cpu.step(); }
+
+  // The buttons: right, left, up, down, a, b, select, start
+  press(button) { this.bus.buttons.press(button); }
+  release(button) { this.bus.buttons.release(button); }
 }

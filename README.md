@@ -1,6 +1,6 @@
 # Game Boy emulator
 
-An emulator of the original Game Boy (DMG, 1989) that will run in one offline browser page. It is being built in six batches. **So far there are the processor, the memory, the cartridges and the picture; there is no page to open yet.**
+An emulator of the original Game Boy (DMG, 1989) that will run in one offline browser page. It is being built in six batches. **So far the machine itself is complete: processor, memory, cartridges, picture, timer, interrupts and buttons. There is no page to open yet.**
 
 Planned: you open a `.gb` file of your own, play with the keyboard, save and load at any moment, and change the speed. No Game Boy Color and no sound. No games are included, and the page will never download any.
 
@@ -12,6 +12,8 @@ The processor, a Sharp SM83:
 - the four flags, also in the odd cases (`DAA`, `ADD SP,e`, the short rotations of A)
 - the time of every instruction, and in which machine cycle it reads or writes memory
 - `EI` with its delay of one instruction
+- the five interrupts, in their order, with the time that they take and the case in which one is lost while it begins
+- waking up from `HALT` and `STOP`, and the fault that makes the processor read a byte twice after `HALT`
 
 The memory and the cartridge:
 
@@ -29,7 +31,11 @@ The picture:
 - the requests for interrupts at the end of the picture and on a chosen line
 - the copying of sprites by the machine itself (`ff46`), which keeps the processor off the memory
 
-Waking up from `HALT` and `STOP`, and jumping to an interrupt, come in batch 4.
+The timer and the buttons:
+
+- the divider and the timer at its four speeds, also in the odd cases: when a game writes to them in the very cycle of an overflow, or makes the timer count by writing to the divider
+- the eight buttons, which the game reads in two halves, and their interrupt
+- the link cable with nobody at the other end: a game that looks for a second player finds none and goes on
 
 ## Tests
 
@@ -43,7 +49,7 @@ The arithmetic is tested with every possible input against a second way of worki
 
 The cartridges in the tests are made up: numbers with a header.
 
-`tools/compare` does the same random things here and in [mGBA](https://mgba.io), a well-known emulator, and lists every difference: `cpu.mjs` for the processor, `memory.mjs` for the memory and the cartridges, `screen.mjs` for whole pictures. It needs Linux; the steps are at the top of each file. PROGRESS.md has the results. No code of mGBA is part of this project.
+`tools/compare` does the same random things here and in [mGBA](https://mgba.io), a well-known emulator, and lists every difference: `cpu.mjs` for the processor, `memory.mjs` for the memory and the cartridges, `screen.mjs` for whole pictures, `interrupts.mjs` for the timer, the interrupts and the buttons. It needs Linux; the steps are at the top of each file. PROGRESS.md has the results. No code of mGBA is part of this project.
 
 ## How it is put together
 
@@ -60,20 +66,26 @@ The cartridges in the tests are made up: numbers with a header.
 | `src/cartridge/clock.js` | The clock in some cartridges with an MBC3 |
 | `src/io.js` | The registers at ff00 to ff7f |
 | `src/ppu.js` | Draws the picture |
+| `src/timer.js` | The divider and the timer |
+| `src/buttons.js` | The eight buttons |
+| `src/link.js` | The link cable without a partner |
 | `src/bus.js` | Which address belongs to which part, and the copying of sprites |
 | `src/gameboy.js` | The whole machine, ready to run a game |
 
-The processor knows nothing about the rest of the machine. It gets a `bus` (`src/bus.js`) with three functions and calls exactly one of them in every machine cycle:
+The processor knows nothing about the rest of the machine. It gets a `bus` (`src/bus.js`) with four functions and calls exactly one of them in every machine cycle:
 
 | Call | Meaning |
 | --- | --- |
 | `read(address)` | hands back a byte |
 | `write(address, value)` | stores a byte |
 | `idle()` | the processor works on its own |
+| `sleep()` | the whole machine stands still after `STOP` |
 
-So the bus is also the clock: the clock of a cartridge, the picture, and later the timer, move on by one machine cycle in each call.
+So the bus is also the clock: the clock of a cartridge, the picture, the timer and the link cable move on by one machine cycle in each call, and after `STOP` only the clock of the cartridge.
 
-The finished picture is in `gameboy.bus.ppu.screen`: 160 times 144 bytes, one for each dot, from 0 (white) to 3 (black). `ppu.frames` counts the pictures.
+Four more functions take no time: `interrupts()` says which interrupts wait, `acknowledge(bit)` answers one, `buttonHeld()` says whether the game sees a button, and `resetDivider()` belongs to `STOP`.
+
+The finished picture is in `gameboy.bus.ppu.screen`: 160 times 144 bytes, one for each dot, from 0 (white) to 3 (black). `ppu.frames` counts the pictures. `gameboy.press(name)` and `gameboy.release(name)` move the buttons `right`, `left`, `up`, `down`, `a`, `b`, `select` and `start`.
 
 ## Licence
 
