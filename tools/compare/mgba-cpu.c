@@ -51,7 +51,7 @@ int main(void) {
 	SM83SetComponents(&cpu, &master, 0, NULL);
 	SM83Init(&cpu);
 	SM83Reset(&cpu);
-	uint32_t x = 2463534242u; /* the same memory as in compare.mjs */
+	uint32_t x = 2463534242u; /* the same memory as in cpu.mjs */
 	for (int i = 0; i < 0x10000; i++) {
 		x ^= x << 13; x ^= x >> 17; x ^= x << 5;
 		memory[i] = x >> 24;

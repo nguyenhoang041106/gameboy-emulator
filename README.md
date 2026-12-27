@@ -1,17 +1,25 @@
 # Game Boy emulator
 
-An emulator of the original Game Boy (DMG, 1989) that will run in one offline browser page. It is being built in six batches. **So far there is only the processor; there is no page to open yet.**
+An emulator of the original Game Boy (DMG, 1989) that will run in one offline browser page. It is being built in six batches. **So far there are the processor, the memory and the cartridges; there is no page to open yet.**
 
 Planned: you open a `.gb` file of your own, play with the keyboard, save and load at any moment, and change the speed. No Game Boy Color and no sound. No games are included, and the page will never download any.
 
 ## What works now
 
-The processor, a Sharp SM83, complete and checked:
+The processor, a Sharp SM83:
 
 - all 500 instructions, 256 of them after the byte `CB`, and the eleven bytes that are no instruction and hang the machine
 - the four flags, also in the odd cases (`DAA`, `ADD SP,e`, the short rotations of A)
 - the time of every instruction, and in which machine cycle it reads or writes memory
 - `EI` with its delay of one instruction
+
+The memory and the cartridge:
+
+- a `.gb` file is read, and refused with a plain reason if it is too small, too large, a ZIP archive or for a cartridge that is not supported
+- a warning, but no refusal, if the file is incomplete, its header is damaged or the game is for the Game Boy Color only
+- cartridges without a chip and with the chips MBC1 (collections of games too), MBC2, MBC3 (with its clock) and MBC5, up to 8 MB of ROM and 128 KB of RAM
+- not supported: MMM01, MBC6, MBC7, HuC1, HuC3, TAMA5 and the Pocket Camera, which only a few games use
+- the whole 64 KB that the processor can reach, and the state in which the start-up program of the Game Boy leaves it, so that program is not needed
 
 Waking up from `HALT` and `STOP`, and jumping to an interrupt, come in batch 4.
 
@@ -25,7 +33,9 @@ npm test
 
 The arithmetic is tested with every possible input against a second way of working it out. Small programs written for the tests multiply, copy memory, call themselves and add long decimal numbers.
 
-`tools/compare` runs a million random cases on this processor and on the one of [mGBA](https://mgba.io), a well-known emulator, and lists every difference. It needs Linux; the steps are at the top of `compare.mjs`. PROGRESS.md has the result. No code of mGBA is part of this project.
+The cartridges in the tests are made up: numbers with a header.
+
+`tools/compare` does the same random things here and in [mGBA](https://mgba.io), a well-known emulator, and lists every difference: `cpu.mjs` for the processor, `memory.mjs` for the memory and the cartridges. It needs Linux; the steps are at the top of each file. PROGRESS.md has the results. No code of mGBA is part of this project.
 
 ## How it is put together
 
@@ -35,8 +45,16 @@ The arithmetic is tested with every possible input against a second way of worki
 | `src/cpu/alu.js` | Arithmetic, logic, shifts, and the flags they set |
 | `src/cpu/instructions.js` | What each instruction does, in two tables of 256 |
 | `src/cpu/cpu.js` | Fetches and runs instructions, one `step()` at a time |
+| `src/cartridge/load.js` | Turns a file into a cartridge, or says why not |
+| `src/cartridge/header.js` | What the header of a game says |
+| `src/cartridge/cartridge.js` | A cartridge without a chip; the chips build on it |
+| `src/cartridge/mbc1.js`, `mbc2.js`, `mbc3.js`, `mbc5.js` | The chips |
+| `src/cartridge/clock.js` | The clock in some cartridges with an MBC3 |
+| `src/io.js` | The registers at ff00 to ff7f |
+| `src/bus.js` | Which address belongs to which part |
+| `src/gameboy.js` | The whole machine, ready to run a game |
 
-The processor knows nothing about the rest of the machine. It gets a `bus` with three functions and calls exactly one of them in every machine cycle:
+The processor knows nothing about the rest of the machine. It gets a `bus` (`src/bus.js`) with three functions and calls exactly one of them in every machine cycle:
 
 | Call | Meaning |
 | --- | --- |
@@ -44,7 +62,7 @@ The processor knows nothing about the rest of the machine. It gets a `bus` with 
 | `write(address, value)` | stores a byte |
 | `idle()` | the processor works on its own |
 
-So the bus is also the clock: the screen and the timer, once they exist, move on by one machine cycle in each call.
+So the bus is also the clock: the clock of a cartridge, and later the screen and the timer, move on by one machine cycle in each call.
 
 ## Licence
 

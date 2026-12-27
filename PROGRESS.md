@@ -3,13 +3,34 @@
 | Batch | Contents | State |
 | --- | --- | --- |
 | 1 | Processor: registers, flags, every instruction, cycle counts | done |
-| 2 | Memory map, cartridges and their memory chips (MBC) | not started |
+| 2 | Memory map, cartridges and their memory chips (MBC) | done |
 | 3 | Picture: tiles, sprites, screen | not started |
 | 4 | Buttons, timer, interrupts | not started |
 | 5 | Save states, accuracy fixes | not started |
 | 6 | Page, guide, final review | not started |
 
 Agreed limits: original Game Boy only, no sound, no games included or downloaded.
+
+## State after batch 2
+
+- Version 0.2.0. 326 tests pass.
+- Compared with the memory of mGBA 0.10.2: 90 made-up cartridges of every supported chip and size, 2.7 million reads between random writes. Every read was the same, apart from the places listed below. The comparison of the processor from batch 1 still gives the same result.
+- 944 deliberate mistakes were put into the new code: the tests notice 820. The others were read one by one: they change nothing that a game can notice, or only values that the start-up program leaves to chance.
+- Speed: 100 to 170 times that of a real Game Boy for processor and memory together, in Node.js on the build computer. The screen will take most of that.
+
+Where this emulator differs from mGBA, on purpose, because the hardware descriptions (Pan Docs and GBEDG) say so:
+
+- `fea0` to `feff` reads as 00, not ff.
+- RAM on a cartridge without a chip needs no switching on.
+- On an MBC1, 2 and 3 the RAM is on after any value that ends in `a`, and off after every other one. mGBA reacts only to 0 and `a`.
+- Bank 80 on an MBC3 with 128 banks shows bank 1, not bank 0.
+- The clock of an MBC3 reads as ff while the RAM is off, and keeps only the bits it has.
+
+Where the descriptions disagree or are silent:
+
+- The unused bits of the clock's registers read as 0 here; one source says 1.
+- An MBC5 compares all eight bits when it switches the RAM on; one source says only the lower four.
+- Copying the time needs a 0 and then a 1 with nothing in between.
 
 ## State after batch 1
 
@@ -22,6 +43,9 @@ Agreed limits: original Game Boy only, no sound, no games included or downloaded
 ## Not done or not known
 
 - Nothing to see yet, and nothing has run in a browser. The first page comes with a later batch.
-- No published test program for the Game Boy has been run; those come as ROM files, and none were downloaded.
+- No real game and no published test program for the Game Boy has been run; those come as ROM files, and none were downloaded. Only made-up programs have run.
+- The registers are there, but what they control is not: copying sprites (`ff46`) and the screen come in batch 3, the timer and the buttons in batch 4.
+- What a game saves on its cartridge is lost when the program ends. Keeping it comes with the save states in batch 5.
+- The clock of an MBC3 runs with the emulated machine, so it stands still while the emulator is closed.
 - `HALT` and `STOP` stop the processor, but nothing wakes it yet. Waking, the fault that makes the processor read a byte twice after `HALT`, and the jump to an interrupt belong to batch 4.
 - `STOP` always skips the byte after it and takes 2 cycles. On the real machine that depends on the buttons and on waiting interrupts.

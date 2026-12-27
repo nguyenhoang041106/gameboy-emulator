@@ -2,19 +2,19 @@
 // a well-tested emulator, and reports every difference.
 //
 // Needs Linux with gcc and the package libmgba-dev:
-//   gcc -O2 -o /tmp/mgba-cpu tools/compare/mgba.c -lmgba
-//   node tools/compare/compare.mjs /tmp/mgba-cpu
+//   gcc -O2 -o /tmp/mgba-cpu tools/compare/mgba-cpu.c -lmgba
+//   node tools/compare/cpu.mjs /tmp/mgba-cpu
 import { spawnSync } from 'node:child_process';
 import { Cpu } from '../../src/cpu/cpu.js';
 
 const reference = process.argv[2];
 const STATES = 2000; // random states for each of the 512 instructions
 const RUNS = 20000, STEPS = 300; // random programs, and instructions in each
-if (!reference) throw new Error('usage: node tools/compare/compare.mjs /tmp/mgba-cpu');
+if (!reference) throw new Error('usage: node tools/compare/cpu.mjs /tmp/mgba-cpu');
 
 let x = 2463534242;
 const random = () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return x >>> 0; };
-const memory = Uint8Array.from({ length: 0x10000 }, () => random() >>> 24); // the same as in mgba.c
+const memory = Uint8Array.from({ length: 0x10000 }, () => random() >>> 24); // the same as in mgba-cpu.c
 const word = () => (random() >>> 8) & 0xffff;
 const h = (n, digits) => n.toString(16).padStart(digits, '0');
 
