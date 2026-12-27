@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { darkBus, pass, mode, toLine, setObject, FRAME, LINE, LCDC, STAT, SCX, LY, LYC, WX, WY, IF } from './helpers-screen.js';
+import { darkBus, pass, mode, toLine, setObject, setTile, solid, FRAME, LINE, LCDC, STAT, SCX, LY, LYC, WX, WY, IF } from './helpers-screen.js';
 import { makeCartridge } from './helpers-cartridge.js';
 import { Bus } from '../src/bus.js';
 
@@ -26,6 +26,8 @@ function drawing(bus, line = 10) {
 
 test('a frame has 154 lines of 456 dots, and the screen shows the first 144', () => {
   const bus = on();
+  toLine(bus, 153);
+  pass(bus, LINE);
   for (let line = 0; line < 153; line++) {
     assert.equal(bus.peek(LY), line);
     pass(bus, LINE - 1);
@@ -124,11 +126,38 @@ test('with the screen off nothing moves, and it starts again at the top', () => 
   pass(bus, 1000);
   assert.deepEqual([bus.peek(LY), mode(bus)], [0, 0]);
   bus.poke(LCDC, 0x91);
-  assert.deepEqual([bus.ppu.line, bus.ppu.dot], [0, 0]);
-  pass(bus, LINE);
+  assert.deepEqual([bus.peek(LY), mode(bus)], [0, 0]);
+  pass(bus, LINE - 1);
   assert.equal(bus.peek(LY), 1);
   bus.poke(LCDC, 0x82);
   assert.equal(bus.peek(LY), 1, 'only the switch starts it again');
+  pass(bus, LINE);
+  assert.equal(bus.peek(LY), 2);
+});
+
+test('the first line after switching on is one cycle shorter, and nobody looks for its sprites', () => {
+  const bus = on();
+  for (let i = 0; i < 40; i++) setObject(bus, i, 16, 8, 1);
+  setTile(bus, 1, solid(3));
+  bus.poke(LCDC, 0x11);
+  bus.poke(LCDC, 0x93);
+  const modes = [];
+  for (let i = 0; i < LINE + 21; i++, bus.idle()) if (mode(bus) !== modes.at(-1)?.[0]) modes.push([mode(bus), i]);
+  assert.deepEqual(modes, [[0, 0], [3, 19], [0, 62], [2, LINE - 1], [3, LINE + 19]]);
+});
+
+test('the first line after switching on can have the window', () => {
+  const first = (wy) => {
+    const bus = darkBus();
+    bus.poke(WY, wy);
+    bus.poke(WX, 50);
+    bus.poke(LCDC, 0xb1);
+    while (bus.ppu.mode !== 3) bus.idle();
+    const before = bus.ppu.drawn;
+    while (bus.ppu.mode === 3) bus.idle();
+    return bus.ppu.drawn - before;
+  };
+  assert.deepEqual([first(0), first(1)], [178, 172]);
 });
 
 test('the start-up program hands over shortly before the first line', () => {
@@ -178,7 +207,8 @@ test('each mode can ask for interrupt 1 when it begins', () => {
   assert.deepEqual(requests(0x08), range(0, 144).map((line) => `${line}:252`));
   assert.deepEqual(requests(0x10), ['144:0']);
   assert.deepEqual(requests(0x10, 77), ['144:0'], 'the chosen line is another reason');
-  assert.deepEqual(requests(0x20), [...range(1, 144).map((line) => `${line}:0`), '0:0']);
+  assert.deepEqual(requests(0x20), [...range(1, 145).map((line) => `${line}:0`), '0:0'], 'line 144 counts too, though no sprites are looked up there');
+  assert.deepEqual(requests(0x30), range(1, 145).map((line) => `${line}:0`), 'both reasons of line 144 make one request');
 });
 
 test('a chosen line can ask for interrupt 1', () => {

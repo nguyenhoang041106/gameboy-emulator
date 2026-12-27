@@ -12,7 +12,9 @@ export class Cartridge {
   romHigh = ROM_BANK; // where the window at 4000 begins
   ramStart = 0; // where the window at a000 begins in the RAM
   ramOn = true;
+  unsaved = false; // whether the RAM or the clock was written to since that was kept in a file
   clock = null; // only some cartridges with an MBC3 have one
+  id = 0; // a number that tells this game from others
   warnings = [];
 
   /** `rom` holds a power of two of banks, at least two. */
@@ -42,7 +44,9 @@ export class Cartridge {
   }
 
   writeRam(offset, value) {
-    if (this.ramOn && this.ram.length) this.ram[this.ramPlace(offset)] = value;
+    if (!this.ramOn || !this.ram.length) return;
+    this.ram[this.ramPlace(offset)] = value;
+    this.unsaved = true;
   }
 
   /** Banks that do not exist show the ones that do again. */

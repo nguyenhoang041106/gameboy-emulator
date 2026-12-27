@@ -1,3 +1,4 @@
+import { crc32 } from '../crc32.js';
 import { readHeader } from './header.js';
 import { Cartridge } from './cartridge.js';
 import { Mbc1 } from './mbc1.js';
@@ -28,6 +29,7 @@ export function loadCartridge(file) {
   const rom = new Uint8Array(size).fill(0xff);
   rom.set(file);
   const cartridge = new Chip(rom, header);
+  cartridge.id = crc32(rom);
   cartridge.warnings = findWarnings(file, header);
   return cartridge;
 }

@@ -32,6 +32,9 @@ export class Mbc3 extends Cartridge {
 
   writeRam(offset, value) {
     if (this.shown < 0x08) super.writeRam(offset, value);
-    else if (this.ramOn && this.clock && this.shown <= 0x0c) this.clock.write(this.shown - 0x08, value);
+    else if (this.ramOn && this.clock && this.shown <= 0x0c) {
+      this.clock.write(this.shown - 0x08, value);
+      this.unsaved = true;
+    }
   }
 }

@@ -26,6 +26,7 @@ export class Ppu {
 
   next = new Uint8Array(WIDTH * HEIGHT); // the picture being drawn
   hidden = false; // the first picture after switching on is not shown
+  starting = false; // whether this is the beginning of its first line
   reason = false; // whether something asks for the STAT interrupt; only a change to true counts
 
   // The line being drawn
@@ -64,6 +65,9 @@ export class Ppu {
       if (this.dot === 80) this.beginDrawing();
     } else if (this.mode === DRAW) {
       for (let i = 0; i < 4 && this.mode === DRAW; i++) this.drawDot();
+    } else if (this.starting && this.dot === 80) {
+      this.starting = false;
+      this.beginDrawing();
     } else if (this.dot === LINE_DOTS) {
       this.beginLine(this.line + 1);
     } else if (this.line === LINES - 1 && this.dot === 4) {
@@ -108,7 +112,8 @@ export class Ppu {
   updateStat(chosen = this.r[STAT]) {
     const same = this.r[LY] === this.r[LYC];
     this.r[STAT] = (this.r[STAT] & 0xf8) | (same ? 0x04 : 0) | this.mode;
-    const reason = (same && (chosen & 0x40) !== 0) || (this.mode !== DRAW && (chosen & (0x08 << this.mode)) !== 0);
+    const reason = (same && (chosen & 0x40) !== 0) || (this.mode !== DRAW && (chosen & (0x08 << this.mode)) !== 0)
+      || (this.line === HEIGHT && this.dot === 0 && (chosen & 0x20) !== 0); // the pause begins as if it had sprites too
     if (reason && !this.reason) this.r[REQUESTS] |= 0x02;
     this.reason = reason;
   }
@@ -129,8 +134,14 @@ export class Ppu {
     this.windowLine = -1;
     this.reason = false;
     this.hidden = true;
-    if (this.r[LCDC] & 0x80) {
-      this.beginLine(0);
+    this.starting = (this.r[LCDC] & 0x80) !== 0;
+    if (this.starting) {
+      // The first line is a little shorter, and its sprites are not looked up.
+      this.line = 0;
+      this.dot = 4;
+      this.windowReached = this.r[WY] === 0;
+      this.objects = [];
+      this.setMode(REST);
     } else {
       this.screen.fill(0);
       this.mode = this.line = this.dot = 0;

@@ -92,7 +92,7 @@ test('a register keeps the bits it has, and the others read as 1', () => {
 test('bits that the machine itself sets cannot be written', () => {
   const after = (address, value) => { const bus = makeBus(); bus.write(address, value); return hex(bus.read(address)); };
   assert.deepEqual([after(0xff00, 0x00), after(0xff00, 0xff)], ['cf', 'ff'], 'the buttons');
-  assert.deepEqual([after(0xff26, 0x00), after(0xff26, 0x8e)], ['71', 'f1'], 'the sound channels that play');
+  assert.deepEqual([after(0xff26, 0x00), after(0xff26, 0x8e)], ['70', 'f1'], 'the sound channels that play');
   assert.deepEqual([after(0xff41, 0x00), after(0xff41, 0xfa)], ['85', 'fd'], 'the state of the screen');
   assert.equal(after(0xff44, 0x55), '00', 'the line of the screen');
 });

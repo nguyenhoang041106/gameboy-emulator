@@ -38,11 +38,34 @@ export class Clock {
     if (this.days === 0) this.overflowed = true;
   }
 
-  /** Copies the time to where the game can read it. */
-  latch() {
-    const control = (this.days >> 8) | (this.halted ? 0x40 : 0) | (this.overflowed ? 0x80 : 0);
-    this.latched.set([this.seconds, this.minutes, this.hours, this.days & 0xff, control]);
+  /** Lets seconds pass at once, for the time in which nobody played. */
+  advance(seconds) {
+    if (this.halted) return;
+    for (; seconds > 0 && (this.seconds > 59 || this.minutes > 59 || this.hours > 23); seconds--) this.nextSecond();
+    if (seconds <= 0) return;
+    const time = ((this.days * 24 + this.hours) * 60 + this.minutes) * 60 + this.seconds + seconds;
+    const days = Math.floor(time / 86400);
+    this.seconds = time % 60;
+    this.minutes = Math.floor(time / 60) % 60;
+    this.hours = Math.floor(time / 3600) % 24;
+    this.days = days % 512;
+    if (days > 511) this.overflowed = true;
   }
+
+  /** The time that runs, in the form of the five registers. */
+  registers() {
+    const control = (this.days >> 8) | (this.halted ? 0x40 : 0) | (this.overflowed ? 0x80 : 0);
+    return [this.seconds, this.minutes, this.hours, this.days & 0xff, control];
+  }
+
+  /** Sets the time that runs and the copy that the game sees, both in the form of the five registers. */
+  set(running, latched) {
+    running.forEach((value, register) => this.write(register, value));
+    this.latched.set(latched.map((value, register) => value & BITS[register]));
+  }
+
+  /** Copies the time to where the game can read it. */
+  latch() { this.latched.set(this.registers()); }
 
   read(register) { return this.latched[register]; }
 

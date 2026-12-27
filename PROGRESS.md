@@ -6,10 +6,43 @@
 | 2 | Memory map, cartridges and their memory chips (MBC) | done |
 | 3 | Picture: tiles, sprites, screen | done |
 | 4 | Buttons, timer, interrupts | done |
-| 5 | Save states, accuracy fixes | not started |
+| 5 | Save states, accuracy fixes | done |
 | 6 | Page, guide, final review | not started |
 
 Agreed limits: original Game Boy only, no sound, no games included or downloaded.
+
+## State after batch 5
+
+- Version 0.5.0. 522 tests pass.
+- Save states: 9,683 programs of random bytes on six kinds of cartridge were saved at a random moment, loaded into a machine that had done something else, and run on. Every one ended in exactly the same state as without saving.
+- Save files: 500 made-up games exchanged with mGBA 0.10.2. The RAM and the clock that a game finds were the same in both directions, apart from the cases below, which the games leave out.
+- Sound channels: 2,000 made-up programs compared with mGBA, 590,000 readings, the same apart from the cases below.
+- The comparisons from batches 1 to 4 were run again after the accuracy fixes and give the same results as before.
+- 679 deliberate mistakes were put into the new and changed code: the tests notice 631. The other 48 were read one by one and change nothing that a game can notice.
+- Speed: 20 to 27 times that of a real Game Boy, in Node.js on the build computer.
+
+Made more accurate:
+
+- After the screen is switched on, its first line is one machine cycle shorter, begins in mode 0 and has no sprites.
+- A game that asks for the interrupt at the start of a line's sprites gets one at line 144 as well.
+- The register `ff26` says which sound channels are still playing. Before, a game that waits for the end of a tone would have waited for ever.
+- The window with `WX` 0 while the background is scrolled by part of a tile was right already: Pan Docs gives the direction.
+
+Good to know:
+
+- Loading a state also brings back the RAM and the clock of the cartridge as they were then, so what the game saved after that moment is gone.
+- A save state belongs to this emulator only. Save files (`.sav`) can be exchanged with others.
+
+Where a save file is treated differently from mGBA, on purpose, because the description of the format (bgb.bircd.org/rtcsave.html) or the hardware says so:
+
+- The clock goes on from the time that was running, not from the one that the game last looked at.
+- A clock that the game has stopped stands still.
+- The mark for more than 511 days is set when they pass while nobody plays.
+- The half bytes of an MBC2 take a byte each. mGBA puts two into one (its maintainer says that most emulators do not, github.com/mgba-emu/mgba/issues/2943), so save files of such games cannot be exchanged with mGBA without its converter.
+
+Where the sound channels differ from mGBA: after the pitch slide has ended channel 1, mGBA switches it on again by itself. Here only the game does.
+
+Left out, because the descriptions leave the details open or hardly any game depends on it: the cases under "Not settled" in batch 4, the window with `WX` 166, a window that is switched off and on again within one line, the damage to the memory of the sprites, and the short blank screen after `STOP`.
 
 ## State after batch 4
 
@@ -34,7 +67,7 @@ Not settled, because mGBA does it differently and the descriptions do not name t
 
 Only described, not compared: `STOP`, the link cable and where the divider stands at the start.
 
-Known to be simpler than the real machine, for batch 5 if it matters:
+Known to be simpler than the real machine at that time (see batch 5 for what has changed):
 
 - After `STOP` the machine goes on at once. The real one needs a moment until its clock is steady, and its screen goes blank meanwhile.
 - Opposite directions can be held together, which the cross on a real Game Boy does not allow. The page will have to prevent it.
@@ -55,7 +88,7 @@ Where this emulator differs from mGBA, on purpose, because the hardware descript
 
 Only described, not compared: the length of the drawing, the requests for interrupts, changes in the middle of a line, and what the processor reads during a copy. The tests follow Pan Docs there.
 
-Known to be simpler than the real machine, for batch 5 if it matters:
+Known to be simpler than the real machine at that time (see batch 5 for what has changed):
 
 - After the screen is switched on, the first line runs like every other. On the real machine it is a little shorter and begins in another mode.
 - The window with `WX` 0 while the background is scrolled by part of a tile: the descriptions name the fault but not its direction, so ours is a guess.
@@ -94,8 +127,8 @@ Where the descriptions disagree or are silent:
 
 ## Not done or not known
 
-- The picture is worked out but not shown anywhere yet, and nothing has run in a browser. The first page comes with a later batch.
+- The picture is worked out but not shown anywhere yet, and nothing has run in a browser. The page comes with batch 6.
 - No real game and no published test program for the Game Boy has been run; those come as ROM files, and none were downloaded. Only made-up programs have run.
-- What a game saves on its cartridge is lost when the program ends. Keeping it comes with the save states in batch 5.
-- The clock of an MBC3 runs with the emulated machine, so it stands still while the emulator is closed.
+- Save states and save files exist as bytes only. Storing them and offering them as files is for the page in batch 6.
+- The sound channels and save files have been compared with mGBA only, not with a real Game Boy.
 - A second Game Boy on the link cable is not planned.

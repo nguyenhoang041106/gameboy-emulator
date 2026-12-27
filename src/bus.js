@@ -2,9 +2,10 @@ import { Buttons } from './buttons.js';
 import { IoRegisters } from './io.js';
 import { Link } from './link.js';
 import { Ppu } from './ppu.js';
+import { Sound } from './sound.js';
 import { Timer } from './timer.js';
 
-const P1 = 0x00, SC = 0x02, DIV = 0x04, TAC = 0x07, REQUESTS = 0x0f, DMA = 0x46; // registers, from ff00 on
+const P1 = 0x00, SC = 0x02, DIV = 0x04, TAC = 0x07, REQUESTS = 0x0f, NR10 = 0x10, NR52 = 0x26, DMA = 0x46; // registers, from ff00 on
 const DMA_LENGTH = 160;
 
 /**
@@ -25,6 +26,7 @@ export class Bus {
   timer = new Timer(this.io.values);
   buttons = new Buttons(this.io.values);
   link = new Link(this.io.values);
+  sound = new Sound(this.io.values);
 
   // The machine can copy 160 bytes to the sprites by itself (its name is OAM DMA).
   dmaPlace = DMA_LENGTH; // the next byte to copy
@@ -55,6 +57,7 @@ export class Bus {
     this.cartridge.clock?.tick();
     this.timer.tick();
     this.link.tick(this.timer.counter);
+    this.sound.tick(this.timer.counter);
     if (this.dmaPlace < DMA_LENGTH || this.dmaWait > 0 || this.dmaBusy) this.copySprites();
     this.ppu.tick(this.dmaBusy);
   }
@@ -132,6 +135,7 @@ export class Bus {
     if (offset === P1) this.buttons.update();
     else if (offset === SC) this.link.started();
     else if (offset >= DIV && offset <= TAC) this.timer.written(offset, old);
+    else if (offset >= NR10 && offset <= NR52) this.sound.written(offset, old);
     else if (offset === DMA) this.dmaWait = 2;
     else if (offset >= 0x40 && offset < 0x46) this.ppu.written(offset, old);
   }

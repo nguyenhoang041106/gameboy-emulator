@@ -1,6 +1,6 @@
 # Game Boy emulator
 
-An emulator of the original Game Boy (DMG, 1989) that will run in one offline browser page. It is being built in six batches. **So far the machine itself is complete: processor, memory, cartridges, picture, timer, interrupts and buttons. There is no page to open yet.**
+An emulator of the original Game Boy (DMG, 1989) that will run in one offline browser page. It is being built in six batches. **So far the machine itself is complete: processor, memory, cartridges, picture, timer, interrupts and buttons. It can be saved at any moment, and it keeps what a game saves by itself. There is no page to open yet.**
 
 Planned: you open a `.gb` file of your own, play with the keyboard, save and load at any moment, and change the speed. No Game Boy Color and no sound. No games are included, and the page will never download any.
 
@@ -36,6 +36,13 @@ The timer and the buttons:
 - the divider and the timer at its four speeds, also in the odd cases: when a game writes to them in the very cycle of an overflow, or makes the timer count by writing to the divider
 - the eight buttons, which the game reads in two halves, and their interrupt
 - the link cable with nobody at the other end: a game that looks for a second player finds none and goes on
+- no sound is made, but a game that asks which of the four sound channels are still playing gets the right answer, so it does not wait for ever
+
+Saving:
+
+- a save state holds the whole machine at any moment, and the game goes on from it exactly as it would have
+- a state is refused with a plain reason if it is damaged, belongs to another game or comes from another version of this emulator, and the running game is left as it was
+- what a game saves on its cartridge can be kept in a `.sav` file, in the form that other emulators use, with the clock of an MBC3; the clock goes on by the time in which nobody played
 
 ## Tests
 
@@ -49,7 +56,7 @@ The arithmetic is tested with every possible input against a second way of worki
 
 The cartridges in the tests are made up: numbers with a header.
 
-`tools/compare` does the same random things here and in [mGBA](https://mgba.io), a well-known emulator, and lists every difference: `cpu.mjs` for the processor, `memory.mjs` for the memory and the cartridges, `screen.mjs` for whole pictures, `interrupts.mjs` for the timer, the interrupts and the buttons. It needs Linux; the steps are at the top of each file. PROGRESS.md has the results. No code of mGBA is part of this project.
+`tools/compare` does the same random things here and in [mGBA](https://mgba.io), a well-known emulator, and lists every difference: `cpu.mjs` for the processor, `memory.mjs` for the memory and the cartridges, `screen.mjs` for whole pictures, `interrupts.mjs` for the timer, the interrupts and the buttons, `sound.mjs` for the state of the sound channels, `battery.mjs` for save files. It needs Linux; the steps are at the top of each file. PROGRESS.md has the results. No code of mGBA is part of this project.
 
 ## How it is put together
 
@@ -64,11 +71,15 @@ The cartridges in the tests are made up: numbers with a header.
 | `src/cartridge/cartridge.js` | A cartridge without a chip; the chips build on it |
 | `src/cartridge/mbc1.js`, `mbc2.js`, `mbc3.js`, `mbc5.js` | The chips |
 | `src/cartridge/clock.js` | The clock in some cartridges with an MBC3 |
+| `src/cartridge/battery.js` | Reads and writes `.sav` files |
+| `src/state.js` | Reads and writes save states |
+| `src/crc32.js` | The checksum that tells games apart and finds damage |
 | `src/io.js` | The registers at ff00 to ff7f |
 | `src/ppu.js` | Draws the picture |
 | `src/timer.js` | The divider and the timer |
 | `src/buttons.js` | The eight buttons |
 | `src/link.js` | The link cable without a partner |
+| `src/sound.js` | Which sound channels are still playing |
 | `src/bus.js` | Which address belongs to which part, and the copying of sprites |
 | `src/gameboy.js` | The whole machine, ready to run a game |
 
@@ -81,11 +92,13 @@ The processor knows nothing about the rest of the machine. It gets a `bus` (`src
 | `idle()` | the processor works on its own |
 | `sleep()` | the whole machine stands still after `STOP` |
 
-So the bus is also the clock: the clock of a cartridge, the picture, the timer and the link cable move on by one machine cycle in each call, and after `STOP` only the clock of the cartridge.
+So the bus is also the clock: the clock of a cartridge, the picture, the timer, the sound channels and the link cable move on by one machine cycle in each call, and after `STOP` only the clock of the cartridge.
 
 Four more functions take no time: `interrupts()` says which interrupts wait, `acknowledge(bit)` answers one, `buttonHeld()` says whether the game sees a button, and `resetDivider()` belongs to `STOP`.
 
 The finished picture is in `gameboy.bus.ppu.screen`: 160 times 144 bytes, one for each dot, from 0 (white) to 3 (black). `ppu.frames` counts the pictures. `gameboy.press(name)` and `gameboy.release(name)` move the buttons `right`, `left`, `up`, `down`, `a`, `b`, `select` and `start`.
+
+`saveState(gameboy)` hands back a state as bytes, and `loadState(gameboy, bytes)` goes back to it. `saveBattery(cartridge, now)` and `loadBattery(cartridge, bytes, now)` do the same for a `.sav` file, with the time in seconds since 1970. `cartridge.unsaved` says whether there is something new to keep.
 
 ## Licence
 
