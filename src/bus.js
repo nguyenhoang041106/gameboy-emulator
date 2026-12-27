@@ -1,4 +1,7 @@
 import { IoRegisters } from './io.js';
+import { Ppu } from './ppu.js';
+
+const DMA = 0xff46, DMA_LENGTH = 160;
 
 /**
  * Everything the processor can reach, at its place in the 64 KB of addresses.
@@ -14,15 +17,67 @@ export class Bus {
   io = new IoRegisters();
   interruptsOn = 0; // ffff: which interrupts the game wants
 
+  ppu = new Ppu(this.vram, this.oam, this.io.values);
+
+  // The machine can copy 160 bytes to the sprites by itself (its name is OAM DMA).
+  dmaPlace = DMA_LENGTH; // the next byte to copy
+  dmaSource = 0;
+  dmaWait = 0; // cycles until a new copy begins
+  dmaBusy = false; // a byte is copied in this very cycle
+  dmaByte = 0;
+
   constructor(cartridge) { this.cartridge = cartridge; }
 
-  read(address) { this.idle(); return this.peek(address); }
-  write(address, value) { this.idle(); this.poke(address, value); }
+  read(address) {
+    this.idle();
+    if (this.dmaBusy || (address >= 0x8000 && address < 0xff00)) {
+      if (this.isLocked(address)) return 0xff;
+      if (this.dmaBusy && this.sharesBusWithDma(address)) return this.dmaByte;
+    }
+    return this.peek(address);
+  }
+
+  write(address, value) {
+    this.idle();
+    if (this.isLocked(address) || (this.dmaBusy && this.sharesBusWithDma(address))) return;
+    this.poke(address, value);
+  }
 
   /** One machine cycle passes. */
-  idle() { this.cartridge.clock?.tick(); }
+  idle() {
+    this.cartridge.clock?.tick();
+    if (this.dmaPlace < DMA_LENGTH || this.dmaWait > 0 || this.dmaBusy) this.copySprites();
+    this.ppu.tick(this.dmaBusy);
+  }
 
-  /** Reads without any time passing. */
+  /** Whether the processor cannot reach a place now because the picture is made from it. */
+  isLocked(address) {
+    if (address < 0x8000 || address >= 0xff00) return false;
+    if (address < 0xa000) return this.ppu.mode === 3;
+    return address >= 0xfe00 && (this.ppu.mode >= 2 || this.dmaBusy);
+  }
+
+  /** The memory of the screen has a bus of its own; the ROM, the cartridge and the memory for the game share one. */
+  sharesBusWithDma(address) {
+    const isVram = (place) => (place & 0xe000) === 0x8000;
+    return address < 0xfe00 && isVram(address) === isVram(this.dmaSource);
+  }
+
+  /** One cycle of the copy. A new one begins two cycles after the write; until then an older one goes on. */
+  copySprites() {
+    if (this.dmaWait > 0 && --this.dmaWait === 0) {
+      const page = this.io.values[DMA & 0x7f];
+      this.dmaSource = (page < 0xe0 ? page : page - 0x20) << 8;
+      this.dmaPlace = 0;
+    }
+    this.dmaBusy = this.dmaPlace < DMA_LENGTH;
+    if (!this.dmaBusy) return;
+    this.dmaByte = this.peek(this.dmaSource + this.dmaPlace);
+    this.oam[this.dmaPlace++] = this.dmaByte;
+  }
+
+  // Without any time passing, and whether or not the processor could reach the place
+
   peek(address) {
     if (address < 0x8000) return this.cartridge.read(address);
     if (address < 0xa000) return this.vram[address & 0x1fff];
@@ -34,7 +89,6 @@ export class Bus {
     return address < 0xffff ? this.hram[address & 0x7f] : this.interruptsOn;
   }
 
-  /** Writes without any time passing. */
   poke(address, value) {
     if (address < 0x8000) this.cartridge.write(address, value);
     else if (address < 0xa000) this.vram[address & 0x1fff] = value;
@@ -42,8 +96,15 @@ export class Bus {
     else if (address < 0xfe00) this.wram[address & 0x1fff] = value;
     else if (address < 0xfea0) this.oam[address & 0xff] = value;
     else if (address < 0xff00) return;
-    else if (address < 0xff80) this.io.write(address & 0x7f, value);
+    else if (address < 0xff80) this.writeRegister(address & 0x7f, value);
     else if (address < 0xffff) this.hram[address & 0x7f] = value;
     else this.interruptsOn = value;
+  }
+
+  writeRegister(offset, value) {
+    const old = this.io.values[offset];
+    this.io.write(offset, value);
+    if (offset === (DMA & 0x7f)) this.dmaWait = 2;
+    else if (offset >= 0x40 && offset < 0x46) this.ppu.written(offset, old);
   }
 }

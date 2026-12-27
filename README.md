@@ -1,6 +1,6 @@
 # Game Boy emulator
 
-An emulator of the original Game Boy (DMG, 1989) that will run in one offline browser page. It is being built in six batches. **So far there are the processor, the memory and the cartridges; there is no page to open yet.**
+An emulator of the original Game Boy (DMG, 1989) that will run in one offline browser page. It is being built in six batches. **So far there are the processor, the memory, the cartridges and the picture; there is no page to open yet.**
 
 Planned: you open a `.gb` file of your own, play with the keyboard, save and load at any moment, and change the speed. No Game Boy Color and no sound. No games are included, and the page will never download any.
 
@@ -21,6 +21,14 @@ The memory and the cartridge:
 - not supported: MMM01, MBC6, MBC7, HuC1, HuC3, TAMA5 and the Pocket Camera, which only a few games use
 - the whole 64 KB that the processor can reach, and the state in which the start-up program of the Game Boy leaves it, so that program is not needed
 
+The picture:
+
+- the background and the window with their scrolling, the 40 sprites in both sizes, turned over and in the right order, at most ten on a line
+- drawn dot by dot, so a game can change the scrolling, the colours or the window between two lines or in the middle of one
+- the time that each part of a line takes, which depends on the scrolling, the window and the sprites, and the memory that the game cannot reach meanwhile
+- the requests for interrupts at the end of the picture and on a chosen line
+- the copying of sprites by the machine itself (`ff46`), which keeps the processor off the memory
+
 Waking up from `HALT` and `STOP`, and jumping to an interrupt, come in batch 4.
 
 ## Tests
@@ -35,7 +43,7 @@ The arithmetic is tested with every possible input against a second way of worki
 
 The cartridges in the tests are made up: numbers with a header.
 
-`tools/compare` does the same random things here and in [mGBA](https://mgba.io), a well-known emulator, and lists every difference: `cpu.mjs` for the processor, `memory.mjs` for the memory and the cartridges. It needs Linux; the steps are at the top of each file. PROGRESS.md has the results. No code of mGBA is part of this project.
+`tools/compare` does the same random things here and in [mGBA](https://mgba.io), a well-known emulator, and lists every difference: `cpu.mjs` for the processor, `memory.mjs` for the memory and the cartridges, `screen.mjs` for whole pictures. It needs Linux; the steps are at the top of each file. PROGRESS.md has the results. No code of mGBA is part of this project.
 
 ## How it is put together
 
@@ -51,7 +59,8 @@ The cartridges in the tests are made up: numbers with a header.
 | `src/cartridge/mbc1.js`, `mbc2.js`, `mbc3.js`, `mbc5.js` | The chips |
 | `src/cartridge/clock.js` | The clock in some cartridges with an MBC3 |
 | `src/io.js` | The registers at ff00 to ff7f |
-| `src/bus.js` | Which address belongs to which part |
+| `src/ppu.js` | Draws the picture |
+| `src/bus.js` | Which address belongs to which part, and the copying of sprites |
 | `src/gameboy.js` | The whole machine, ready to run a game |
 
 The processor knows nothing about the rest of the machine. It gets a `bus` (`src/bus.js`) with three functions and calls exactly one of them in every machine cycle:
@@ -62,7 +71,9 @@ The processor knows nothing about the rest of the machine. It gets a `bus` (`src
 | `write(address, value)` | stores a byte |
 | `idle()` | the processor works on its own |
 
-So the bus is also the clock: the clock of a cartridge, and later the screen and the timer, move on by one machine cycle in each call.
+So the bus is also the clock: the clock of a cartridge, the picture, and later the timer, move on by one machine cycle in each call.
+
+The finished picture is in `gameboy.bus.ppu.screen`: 160 times 144 bytes, one for each dot, from 0 (white) to 3 (black). `ppu.frames` counts the pictures.
 
 ## Licence
 

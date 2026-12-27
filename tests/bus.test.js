@@ -8,6 +8,7 @@ const makeBus = (options = { type: 0x1b, banks: 4, ramCode: 3 }) => new Bus(make
 
 test('every place belongs to the right part of the machine', () => {
   const bus = makeBus();
+  bus.write(0xff40, 0x00); // with the screen on, its memory cannot always be reached
   bus.write(0x0000, 0x0a);
   const writable = [[0x8000, 0x9fff], [0xa000, 0xbfff], [0xc000, 0xdfff], [0xfe00, 0xfe9f], [0xff80, 0xffff]];
   const pattern = (address) => (address * 7 + (address >> 8) * 13 + 5) & 0xff;
@@ -46,6 +47,7 @@ test('the memory at c000 shows again from e000 to fdff, both ways', () => {
 
 test('fea0 to feff reads as 0 and keeps nothing', () => {
   const bus = makeBus();
+  bus.write(0xff40, 0x00);
   for (let address = 0xfea0; address < 0xff00; address++) {
     bus.write(address, 0x77);
     assert.equal(bus.read(address), 0);
@@ -62,7 +64,7 @@ test('the registers hold what the start-up program of the Game Boy leaves in the
     ff24 77  ff25 f3  ff26 f1  ff40 91  ff41 85  ff42 00  ff43 00  ff44 00  ff45 00
     ff46 ff  ff47 fc  ff4a 00  ff4b 00  ffff 00`.trim().split(/\s+/);
   for (let i = 0; i < expected.length; i += 2) {
-    assert.equal(hex(bus.read(parseInt(expected[i], 16))), expected[i + 1], expected[i]);
+    assert.equal(hex(bus.peek(parseInt(expected[i], 16))), expected[i + 1], expected[i]);
   }
 });
 

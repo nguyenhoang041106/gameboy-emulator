@@ -4,12 +4,35 @@
 | --- | --- | --- |
 | 1 | Processor: registers, flags, every instruction, cycle counts | done |
 | 2 | Memory map, cartridges and their memory chips (MBC) | done |
-| 3 | Picture: tiles, sprites, screen | not started |
+| 3 | Picture: tiles, sprites, screen | done |
 | 4 | Buttons, timer, interrupts | not started |
 | 5 | Save states, accuracy fixes | not started |
 | 6 | Page, guide, final review | not started |
 
 Agreed limits: original Game Boy only, no sound, no games included or downloaded.
+
+## State after batch 3
+
+- Version 0.3.0. 384 tests pass.
+- Compared with the pictures of mGBA 0.10.2: 1600 made-up programs with random tiles, maps, sprites and registers, most of which change registers between lines. All 36.9 million dots were the same, apart from the cases listed below, which the programs leave out. The comparisons from batches 1 and 2 still give the same results.
+- 591 deliberate mistakes were put into the new code: the tests notice 530. The other 61 were read one by one and change nothing that a game can notice, or only values that are set again before they are used.
+- Speed: about 26 times that of a real Game Boy with 40 sprites and the window on the screen, in Node.js on the build computer.
+
+Where this emulator differs from mGBA, on purpose, because the hardware descriptions (Pan Docs and GBEDG) say so:
+
+- Of two overlapping sprites the one further left is in front, whatever their order in the memory. mGBA goes by the order in the memory.
+- The front sprite is chosen first, and only then may it be hidden by the background. In mGBA another sprite can show instead.
+- The window can appear at any line after the line `WY` has come, and starts with its first row. In mGBA it stays away if it was hidden on that line, and changing `WY` later moves it.
+
+Only described, not compared: the length of the drawing, the requests for interrupts, changes in the middle of a line, and what the processor reads during a copy. The tests follow Pan Docs there.
+
+Known to be simpler than the real machine, for batch 5 if it matters:
+
+- After the screen is switched on, the first line runs like every other. On the real machine it is a little shorter and begins in another mode.
+- The window with `WX` 0 while the background is scrolled by part of a tile: the descriptions name the fault but not its direction, so ours is a guess.
+- The window with `WX` 166, and a window that is switched off and on again within one line, have faults on the real machine that are left out.
+- Reading the memory of the sprites at the wrong moment damages it on the real machine. Here it does not.
+- When exactly the start-up program hands over to the game was taken from mGBA.
 
 ## State after batch 2
 
@@ -42,9 +65,9 @@ Where the descriptions disagree or are silent:
 
 ## Not done or not known
 
-- Nothing to see yet, and nothing has run in a browser. The first page comes with a later batch.
+- The picture is worked out but not shown anywhere yet, and nothing has run in a browser. The first page comes with a later batch.
 - No real game and no published test program for the Game Boy has been run; those come as ROM files, and none were downloaded. Only made-up programs have run.
-- The registers are there, but what they control is not: copying sprites (`ff46`) and the screen come in batch 3, the timer and the buttons in batch 4.
+- The registers of the timer and the buttons are there, but what they control comes in batch 4. The picture asks for its interrupts, but the processor does not answer them yet.
 - What a game saves on its cartridge is lost when the program ends. Keeping it comes with the save states in batch 5.
 - The clock of an MBC3 runs with the emulated machine, so it stands still while the emulator is closed.
 - `HALT` and `STOP` stop the processor, but nothing wakes it yet. Waking, the fault that makes the processor read a byte twice after `HALT`, and the jump to an interrupt belong to batch 4.
