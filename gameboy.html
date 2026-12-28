@@ -1,0 +1,2582 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Boy emulator</title>
+<style>
+:root {
+  --ground: #1f2129; --panel: #2a2d37; --raised: #3a3e4b; --line: #4b5060;
+  --ink: #eef0f5; --quiet: #aeb4c4; --button: #b13a6c; --button-ink: #fff; --warning: #ffb38a; --focus: #f2c14e;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+h1, h2, h3, p, dl, dd, ul { margin: 0; } /* before every other margin, because it weighs as little as they do */
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 272px;
+  background: var(--ground); color: var(--ink);
+  font: 15px/1.45 "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
+}
+main { position: relative; min-width: 0; min-height: 0; padding: 20px 20px 0; display: grid; grid-template: minmax(0, 1fr) 64px / minmax(0, 1fr); }
+#stage { position: relative; min-width: 0; min-height: 0; display: grid; place-content: safe center; overflow: auto; }
+#screen { display: block; image-rendering: pixelated; border-radius: 2px; }
+#overlay {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  padding: 12px 18px; border-radius: 6px; width: max-content; max-width: min(420px, 100% - 24px);
+  background: var(--panel); text-align: center;
+}
+#empty { max-width: 420px; padding: 4px; }
+#empty h2 { font-size: 24px; font-weight: 650; color: var(--ink); margin-bottom: 6px; }
+#empty button { width: auto; padding: 10px 20px; margin: 18px 0 30px; }
+#notes { display: grid; place-items: center; min-width: 0; }
+#note { display: flex; align-items: center; gap: 14px; max-width: 100%; }
+#note button { width: auto; padding: 5px 12px; }
+aside { background: var(--panel); padding: 20px 22px 24px; overflow-y: auto; }
+aside > * + *, #controls > * + * { margin-top: 22px; }
+section > * + * { margin-top: 10px; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+header button { width: auto; padding: 5px 12px; }
+h1 { font-size: 16px; font-weight: 650; }
+h2 { font-size: 13px; font-weight: 600; color: var(--quiet); }
+#game { font-size: 20px; line-height: 1.25; font-weight: 650; overflow-wrap: anywhere; }
+.quiet { color: var(--quiet); font-size: 13px; }
+.warning { color: var(--warning); font-size: 13px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: center; }
+kbd {
+  display: inline-block; min-width: 24px; padding: 1px 7px; text-align: center; font: inherit; font-size: 13px;
+  border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--raised);
+}
+.row, .choice, #slots { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.choice { gap: 0; border-radius: 6px; background: var(--ground); padding: 3px; }
+button {
+  width: 100%; padding: 9px 10px; border: 0; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer;
+  background: var(--button); color: var(--button-ink);
+}
+button:hover:not(:disabled) { filter: brightness(1.12); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.plain { background: var(--raised); color: var(--ink); font-weight: 400; }
+.choice button { padding: 6px 4px; background: none; color: var(--quiet); font-weight: 400; }
+.choice button[aria-pressed="true"] { background: var(--raised); color: var(--ink); font-weight: 600; }
+#slots button { padding: 3px 3px 2px; background: var(--ground); color: var(--quiet); font-size: 13px; line-height: 1.3; border: 1px solid transparent; }
+#slots canvas { display: block; width: 100%; border-radius: 3px; background: var(--raised); }
+#slots button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#screen:focus-visible, #guide:focus-visible { outline: 0; }
+#guide { position: absolute; inset: 0; overflow-y: auto; padding: 0 32px 40px; background: var(--panel); border-right: 1px solid var(--ground); outline: 0; }
+#guide > * { max-width: 640px; margin-left: auto; margin-right: auto; }
+#guide header { position: sticky; top: 0; padding: 20px 0 12px; background: var(--panel); }
+#guide h2 { font-size: 24px; font-weight: 650; color: var(--ink); }
+#guide h3 { font-size: 16px; font-weight: 600; margin-top: 26px; margin-bottom: 8px; }
+#guide p + p, #guide p + dl, #guide p + ul { margin-top: 12px; }
+#guide ul { padding-left: 20px; }
+#guide li + li { margin-top: 6px; }
+@media (max-width: 720px) {
+  body { grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<main>
+  <div id="stage">
+    <canvas id="screen" width="160" height="144" tabindex="0" role="img" aria-label="The screen of the console" hidden></canvas>
+    <p id="overlay" role="status" hidden></p>
+    <div id="empty">
+      <h2>Open a game to begin</h2>
+      <p>Pick a <b>.gb</b> file from your computer, or drop it anywhere on this page.</p>
+      <button id="open-first" type="button">Open a game</button>
+      <dl>
+        <dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>Directions</dd>
+        <dt><kbd>X</kbd></dt><dd>A</dd>
+        <dt><kbd>Z</kbd></dt><dd>B</dd>
+        <dt><kbd>Enter</kbd></dt><dd>Start</dd>
+        <dt><kbd>Backspace</kbd></dt><dd>Select</dd>
+      </dl>
+    </div>
+  </div>
+  <div id="notes" role="status">
+    <p id="note" hidden><span id="note-text"></span> <button id="undo" type="button" class="plain" hidden>Undo</button></p>
+  </div>
+  <article id="guide" aria-labelledby="guide-title" tabindex="-1" hidden>
+    <header>
+      <h2 id="guide-title">Guide</h2>
+      <button id="close-guide" type="button">Close</button>
+    </header>
+    <p>This page plays games of the original Game Boy. No games are included: you open files of your own, which usually end in <b>.gb</b>. A ZIP file has to be unpacked first.</p>
+    <h3>Keys</h3>
+    <dl>
+      <dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>Directions</dd>
+      <dt><kbd>X</kbd></dt><dd>A</dd>
+      <dt><kbd>Z</kbd></dt><dd>B, just left of the X</dd>
+      <dt><kbd>Enter</kbd></dt><dd>Start</dd>
+      <dt><kbd>Backspace</kbd></dt><dd>Select</dd>
+      <dt><kbd>Space</kbd></dt><dd>As fast as this computer can, while you hold it</dd>
+      <dt><kbd>P</kbd></dt><dd>Pause, and go on</dd>
+      <dt><kbd>1</kbd> to <kbd>4</kbd></dt><dd>Choose a slot for saved moments</dd>
+      <dt><kbd>S</kbd></dt><dd>Save this moment in the chosen slot</dd>
+      <dt><kbd>L</kbd></dt><dd>Load the moment in the chosen slot</dd>
+    </dl>
+    <h3>Two ways of saving</h3>
+    <p><b>Inside the game.</b> Many games have a save of their own, which a battery in the cartridge kept. Save as the game tells you. The page keeps it by itself and puts it back when you open the same game again.</p>
+    <p><b>Saved moments.</b> The four slots work in every game and at any time. Loading one puts back everything as it was, also the game's own save, so what you have saved inside the game since then is gone.</p>
+    <p>If you load, save over or restart something by mistake, press <b>Undo</b> under the picture. It is there for 20 seconds.</p>
+    <h3>Where your saves are</h3>
+    <p>They stay in this browser on this computer, and nothing is ever sent anywhere. Clearing the browser's data deletes them, and some browsers lose them when this page is moved to another folder. For anything you care about, make a file now and then:</p>
+    <ul>
+      <li><b>Cartridge save</b> makes a <b>.sav</b> file of the game's own save. Most other emulators can read it.</li>
+      <li><b>This moment</b> makes a <b>.gbstate</b> file, which only this page can read.</li>
+      <li><b>Open a file</b> takes both back while the game they belong to is running.</li>
+    </ul>
+    <p>Play a game in one tab at a time. In two tabs each would write over the saves of the other.</p>
+    <h3>What it cannot do</h3>
+    <ul>
+      <li>There is no sound.</li>
+      <li>Games that were made only for the Game Boy Color do not run. Those for both show in four shades, as on the original.</li>
+      <li>There is no link cable, so nothing for two players with two consoles.</li>
+      <li>A few cartridges with special hardware are refused, among them the camera and the ones that feel how you tilt them.</li>
+    </ul>
+    <h3>If something is wrong</h3>
+    <ul>
+      <li>The keys do nothing: click on the picture once.</li>
+      <li>The game runs too slowly: choose 1× and close other tabs that are busy.</li>
+      <li>The game stops or shows nonsense: press <b>Restart</b>. If that does not help, the file may be damaged, or the game does something that is not covered here.</li>
+    </ul>
+  </article>
+</main>
+<aside>
+  <header>
+    <h1>Game Boy emulator</h1>
+    <button id="show-guide" type="button" class="plain" aria-expanded="false" aria-controls="guide">Guide</button>
+  </header>
+  <section>
+    <p id="game" hidden></p>
+    <p id="warnings" class="warning" hidden></p>
+    <button id="open" type="button" class="plain">Open a file</button>
+    <input id="file" type="file" hidden>
+    <p id="storage-note" class="warning" hidden>This browser does not keep saved games for this page. Save them to a file before you close it.</p>
+  </section>
+  <div id="controls" hidden>
+    <section>
+      <div class="row">
+        <button id="pause" type="button" title="Key P">Pause</button>
+        <button id="restart" type="button" class="plain">Restart</button>
+      </div>
+      <h2 id="speed-title">Speed</h2>
+      <div id="speeds" class="choice" role="group" aria-labelledby="speed-title">
+        <button id="speed-half" type="button" aria-pressed="false">½×</button>
+        <button id="speed-1" type="button" aria-pressed="true">1×</button>
+        <button id="speed-2" type="button" aria-pressed="false">2×</button>
+        <button id="speed-4" type="button" aria-pressed="false">4×</button>
+      </div>
+      <p class="quiet">Hold <kbd>Space</kbd> to go as fast as this computer can.</p>
+    </section>
+    <section>
+      <h2 id="slots-title">Saved moments</h2>
+      <div id="slots" role="group" aria-labelledby="slots-title">
+        <button id="slot-1" type="button" aria-label="Slot 1" aria-pressed="true"><canvas width="160" height="144"></canvas><span>1</span></button>
+        <button id="slot-2" type="button" aria-label="Slot 2" aria-pressed="false"><canvas width="160" height="144"></canvas><span>2</span></button>
+        <button id="slot-3" type="button" aria-label="Slot 3" aria-pressed="false"><canvas width="160" height="144"></canvas><span>3</span></button>
+        <button id="slot-4" type="button" aria-label="Slot 4" aria-pressed="false"><canvas width="160" height="144"></canvas><span>4</span></button>
+      </div>
+      <p id="slot-info" class="quiet"></p>
+      <div class="row">
+        <button id="save" type="button" title="Key S">Save</button>
+        <button id="load" type="button" title="Key L" disabled>Load</button>
+      </div>
+    </section>
+    <section>
+      <h2>Save to a file</h2>
+      <div class="row">
+        <button id="state-out" type="button" class="plain">This moment</button>
+        <button id="save-out" type="button" class="plain">Cartridge save</button>
+      </div>
+      <p class="quiet"><b>Open a file</b> brings both back.</p>
+    </section>
+    <section>
+      <h2 id="colours-title">Colours</h2>
+      <div class="choice" role="group" aria-labelledby="colours-title">
+        <button id="colours-green" type="button" aria-pressed="true">Green</button>
+        <button id="colours-grey" type="button" aria-pressed="false">Grey</button>
+      </div>
+    </section>
+  </div>
+</aside>
+<script>
+'use strict';
+// src/crc32.js
+const module1 = (() => {
+const TABLE = new Uint32Array(256);
+for (let i = 0; i < 256; i++) {
+  let value = i;
+  for (let bit = 0; bit < 8; bit++) value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
+  TABLE[i] = value;
+}
+
+/** The checksum that ZIP files use as well (CRC-32): a different number for nearly every different content. */
+function crc32(bytes) {
+  let value = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) value = (value >>> 8) ^ TABLE[(value ^ bytes[i]) & 0xff];
+  return ~value >>> 0;
+}
+return { crc32 };
+})();
+
+// src/state.js
+const module2 = (() => {
+const { crc32 } = module1;
+
+/**
+ * Save states: the whole machine at one moment, as bytes that fit in a file.
+ *
+ * The bytes are GBST, a checksum of all that follows, the length of a text, the
+ * text, and then the memory. The text is JSON and holds the version of this
+ * format, the game, every single value and the list of the memory.
+ */
+
+const FORMAT = 1; // to be raised with every change of what is saved
+const MAGIC = new TextEncoder().encode('GBST');
+const START = 12; // of the text
+
+/** A state that cannot be loaded. The message is meant for the person who picked it. */
+class StateError extends Error {}
+
+/** The parts of the machine and what each has to keep. A field that not every cartridge has is left out where it is missing. */
+function partsOf({ cpu, bus, cartridge }) {
+  const { io, ppu, timer, link, sound } = bus;
+  return {
+    cpu: [cpu, ['cycles', 'ime', 'imeSoon', 'halted', 'stopped', 'repeats', 'locked']],
+    registers: [cpu.r, ['a', 'f', 'b', 'c', 'd', 'e', 'h', 'l', 'sp', 'pc']],
+    bus: [bus, ['interruptsOn', 'dmaPlace', 'dmaSource', 'dmaWait', 'dmaBusy', 'dmaByte'], ['vram', 'wram', 'oam', 'hram']],
+    io: [io, [], ['values']],
+    ppu: [ppu, ['frames', 'mode', 'line', 'dot', 'hidden', 'starting', 'reason', 'drawn', 'x', 'wait', 'shift', 'column', 'place', 'low', 'high',
+      'windowReached', 'inWindow', 'windowLine', 'objects', 'scanned', 'objectsDone', 'objectTile'], ['screen', 'next', 'objectColor', 'objectFlags']],
+    timer: [timer, ['counter', 'overflowed', 'restarted']],
+    link: [link, ['bitsLeft', 'wasHigh']],
+    sound: [sound, ['step', 'wasHigh', 'leavesOut', 'slides', 'pitch', 'wait', 'wentDown'], ['left']],
+    cartridge: [cartridge, ['romLow', 'romHigh', 'ramStart', 'ramOn', 'low', 'high', 'mode', 'shown', 'latchReady', 'bank'], ['ram']],
+    ...(cartridge.clock && { clock: [cartridge.clock, ['seconds', 'minutes', 'hours', 'days', 'halted', 'overflowed', 'cycles'], ['latched']] }),
+  };
+}
+
+/** The place, the length and the bytes of every piece of memory. The bytes are the memory itself, not a copy. */
+function memoryOf(parts) {
+  return Object.entries(parts).flatMap(([name, [part, , arrays = []]]) => arrays.map((key) => {
+    const { buffer, byteOffset, byteLength } = part[key];
+    return { place: `${name}.${key}`, bytes: new Uint8Array(buffer, byteOffset, byteLength) };
+  }));
+}
+
+const listOf = (memory) => memory.map(({ place, bytes }) => [place, bytes.length]);
+
+function saveState(gameboy) {
+  const parts = partsOf(gameboy), memory = memoryOf(parts), values = {};
+  for (const [name, [part, keys]] of Object.entries(parts)) {
+    values[name] = Object.fromEntries(keys.filter((key) => key in part).map((key) => [key, part[key]]));
+  }
+  const text = new TextEncoder().encode(JSON.stringify({ format: FORMAT, game: gameboy.cartridge.id, parts: values, memory: listOf(memory) }));
+
+  const state = new Uint8Array(START + text.length + memory.reduce((sum, { bytes }) => sum + bytes.length, 0));
+  const view = new DataView(state.buffer);
+  state.set(MAGIC);
+  view.setUint32(8, text.length, true);
+  state.set(text, START);
+  let at = START + text.length;
+  for (const { bytes } of memory) { state.set(bytes, at); at += bytes.length; }
+  view.setUint32(4, crc32(state.subarray(8)), true);
+  return state;
+}
+
+/**
+ * Puts a machine with the same game into a saved state. Everything is checked
+ * first, so a state that is refused changes nothing. The buttons stay as they are held now.
+ */
+function loadState(gameboy, state) {
+  const { text, rest } = open(state);
+  if (text.format !== FORMAT) throw new StateError('This save state was made by another version of this emulator, so it cannot be loaded.');
+  if (text.game !== gameboy.cartridge.id) throw new StateError('This save state belongs to another game.');
+
+  const parts = partsOf(gameboy), memory = memoryOf(parts);
+  const isWhole = JSON.stringify(text.memory) === JSON.stringify(listOf(memory))
+    && rest.length === memory.reduce((sum, { bytes }) => sum + bytes.length, 0)
+    && Object.entries(parts).every(([name, [part, keys]]) => keys.every((key) => !(key in part) || fits(key, text.parts?.[name]?.[key], part[key])));
+  if (!isWhole) throw damaged();
+
+  for (const [name, [part, keys]] of Object.entries(parts)) {
+    for (const key of keys) if (key in part) part[key] = text.parts[name][key];
+  }
+  let at = 0;
+  for (const { bytes } of memory) { bytes.set(rest.subarray(at, at + bytes.length)); at += bytes.length; }
+  gameboy.bus.buttons.update();
+  gameboy.cartridge.unsaved = true;
+}
+
+const damaged = () => new StateError('This save state is damaged, so it cannot be loaded.');
+
+/** Checks the outside of a state and hands back its text and the memory behind it. */
+function open(state) {
+  if (state.length < START || MAGIC.some((byte, i) => state[i] !== byte)) throw new StateError('This file is not a save state of this emulator.');
+  const view = new DataView(state.buffer, state.byteOffset, state.byteLength);
+  if (view.getUint32(4, true) !== crc32(state.subarray(8))) throw damaged();
+  const end = START + view.getUint32(8, true);
+  return { text: JSON.parse(new TextDecoder().decode(state.subarray(START, end))), rest: state.subarray(end) };
+}
+
+/** Whether a saved value can take the place of the one that is there now. */
+function fits(key, value, now) {
+  if (key === 'objects') return Array.isArray(value) && value.every((index) => Number.isInteger(index) && index >= 0 && index < 40);
+  if (key === 'objectTile' && value === null) return true;
+  return typeof now === 'boolean' ? typeof value === 'boolean' : Number.isInteger(value);
+}
+return { StateError, saveState, loadState };
+})();
+
+// src/cartridge/battery.js
+const module3 = (() => {
+/**
+ * What a battery keeps when the console is off, in the form of the .sav files
+ * that other emulators use: the RAM of the cartridge and, if there is a clock,
+ * its running registers, the ones that the game sees, and the moment of saving.
+ * These are ten numbers of four bytes and one of eight, low byte first.
+ */
+
+const MOMENT = 40; // where the moment of saving is, behind the ten numbers
+const CLOCK_SIZE = MOMENT + 8, SHORT_CLOCK_SIZE = MOMENT + 4; // some emulators give the moment four bytes only
+
+/** A file that cannot be loaded. The message is meant for the person who picked it. */
+class BatteryError extends Error {}
+
+const keepsSomething = ({ header, ram, clock }) => header.battery && (ram.length > 0 || clock !== null);
+
+/** `now` is in seconds since 1970. A cartridge that keeps nothing gives null. */
+function saveBattery(cartridge, now) {
+  if (!keepsSomething(cartridge)) return null;
+  const { ram, clock } = cartridge;
+  const file = new Uint8Array(ram.length + (clock ? CLOCK_SIZE : 0));
+  file.set(ram);
+  if (clock) {
+    const view = new DataView(file.buffer, ram.length);
+    [...clock.registers(), ...clock.latched].forEach((value, i) => view.setUint32(i * 4, value, true));
+    view.setBigUint64(MOMENT, BigInt(Math.floor(now)), true);
+  }
+  return file;
+}
+
+/** Fills the cartridge from a file. Its clock then goes on by the time since the moment of saving. */
+function loadBattery(cartridge, file, now) {
+  if (!keepsSomething(cartridge)) throw new BatteryError('This game does not save anything on its cartridge.');
+  const { ram, clock } = cartridge;
+  if (file.length < ram.length || file.length === 0) throw new BatteryError('This file is too small to be a save of this game.');
+  ram.set(file.subarray(0, ram.length));
+  if (clock) loadClock(clock, file, now);
+  cartridge.unsaved = false;
+}
+
+/** The clock is at the end of the file, behind the RAM, whose size is a multiple of 512. */
+function loadClock(clock, file, now) {
+  const size = file.length % 512;
+  if (size !== CLOCK_SIZE && size !== SHORT_CLOCK_SIZE) return;
+  const view = new DataView(file.buffer, file.byteOffset + file.length - size, size);
+  const values = Array.from({ length: 10 }, (_, i) => view.getUint32(i * 4, true));
+  clock.set(values.slice(0, 5), values.slice(5));
+  const moment = size === CLOCK_SIZE ? Number(view.getBigUint64(MOMENT, true)) : view.getUint32(MOMENT, true);
+  if (moment > 0) clock.advance(Math.floor(now - moment));
+}
+return { BatteryError, saveBattery, loadBattery };
+})();
+
+// src/cartridge/header.js
+const module4 = (() => {
+/**
+ * What the bytes 0100 to 014f of a game say about its cartridge.
+ * Sizes are in bytes; `romSize` is null where the header holds no known size.
+ */
+function readHeader(rom) {
+  const type = rom[0x0147];
+  const { chip = null, battery = false, clock = false, rumble = false } = TYPES[type] ?? {};
+  const color = rom[0x0143];
+  return {
+    title: readTitle(rom.subarray(0x0134, color & 0x80 ? 0x0143 : 0x0144)),
+    type, chip, battery, clock, rumble,
+    romSize: rom[0x0148] <= 8 ? (32 * 1024) << rom[0x0148] : null,
+    ramSize: chip === 'MBC2' ? 512 : (RAM_SIZES[rom[0x0149]] ?? 0) * 1024,
+    colorOnly: (color & 0xc0) === 0xc0,
+    checksumRight: checksum(rom) === rom[0x014d],
+  };
+}
+
+const battery = true, clock = true, rumble = true;
+const TYPES = {
+  0x00: { chip: 'none' },
+  0x01: { chip: 'MBC1' },
+  0x02: { chip: 'MBC1' },
+  0x03: { chip: 'MBC1', battery },
+  0x05: { chip: 'MBC2' },
+  0x06: { chip: 'MBC2', battery },
+  0x08: { chip: 'none' },
+  0x09: { chip: 'none', battery },
+  0x0b: { chip: 'MMM01' },
+  0x0c: { chip: 'MMM01' },
+  0x0d: { chip: 'MMM01', battery },
+  0x0f: { chip: 'MBC3', battery, clock },
+  0x10: { chip: 'MBC3', battery, clock },
+  0x11: { chip: 'MBC3' },
+  0x12: { chip: 'MBC3' },
+  0x13: { chip: 'MBC3', battery },
+  0x19: { chip: 'MBC5' },
+  0x1a: { chip: 'MBC5' },
+  0x1b: { chip: 'MBC5', battery },
+  0x1c: { chip: 'MBC5', rumble },
+  0x1d: { chip: 'MBC5', rumble },
+  0x1e: { chip: 'MBC5', battery, rumble },
+  0x20: { chip: 'MBC6', battery },
+  0x22: { chip: 'MBC7', battery, rumble },
+  0xfc: { chip: 'Pocket Camera', battery },
+  0xfd: { chip: 'TAMA5', battery, clock },
+  0xfe: { chip: 'HuC3', battery, clock },
+  0xff: { chip: 'HuC1', battery },
+};
+
+const RAM_SIZES = [0, 2, 8, 32, 128, 64]; // in KB, by the number in the header
+
+function readTitle(bytes) {
+  const end = bytes.indexOf(0);
+  return String.fromCharCode(...bytes.subarray(0, end < 0 ? bytes.length : end)).replace(/[^ -~]/g, '').trim();
+}
+
+/** The Game Boy works this out before it starts a game, and stops if it is wrong. */
+function checksum(rom) {
+  let sum = 0;
+  for (let address = 0x0134; address <= 0x014c; address++) sum -= rom[address] + 1;
+  return sum & 0xff;
+}
+return { readHeader };
+})();
+
+// src/cartridge/cartridge.js
+const module5 = (() => {
+const ROM_BANK = 0x4000, RAM_BANK = 0x2000;
+
+/**
+ * A cartridge without a chip: 32 KB of ROM and perhaps some RAM, always there.
+ *
+ * The processor sees the ROM in two windows of 16 KB, at 0000 and 4000, and the
+ * RAM in one of 8 KB at a000. The chips in the other files move these windows
+ * when the game writes to the ROM.
+ */
+class Cartridge {
+  romLow = 0; // where the window at 0000 begins in the ROM
+  romHigh = ROM_BANK; // where the window at 4000 begins
+  ramStart = 0; // where the window at a000 begins in the RAM
+  ramOn = true;
+  unsaved = false; // whether the RAM or the clock was written to since that was kept in a file
+  clock = null; // only some cartridges with an MBC3 have one
+  id = 0; // a number that tells this game from others
+  warnings = [];
+
+  /** `rom` holds a power of two of banks, at least two. */
+  constructor(rom, header) {
+    this.rom = rom;
+    this.header = header;
+    this.ram = new Uint8Array(header.ramSize);
+  }
+
+  /** Reads at 0000-7fff or a000-bfff. */
+  read(address) {
+    if (address < 0x4000) return this.rom[this.romLow | address];
+    if (address < 0x8000) return this.rom[this.romHigh | (address & 0x3fff)];
+    return this.readRam(address & 0x1fff);
+  }
+
+  /** Writes at 0000-7fff, which reach the chip and not the ROM, or a000-bfff. */
+  write(address, value) {
+    if (address < 0x8000) this.command(address, value);
+    else this.writeRam(address & 0x1fff, value);
+  }
+
+  command() {}
+
+  readRam(offset) {
+    return this.ramOn && this.ram.length ? this.ram[this.ramPlace(offset)] : 0xff;
+  }
+
+  writeRam(offset, value) {
+    if (!this.ramOn || !this.ram.length) return;
+    this.ram[this.ramPlace(offset)] = value;
+    this.unsaved = true;
+  }
+
+  /** Banks that do not exist show the ones that do again. */
+  ramPlace(offset) { return (this.ramStart | offset) & (this.ram.length - 1); }
+
+  showRom(low, high) {
+    this.romLow = (low * ROM_BANK) & (this.rom.length - 1);
+    this.romHigh = (high * ROM_BANK) & (this.rom.length - 1);
+  }
+
+  showRam(bank) { this.ramStart = bank * RAM_BANK; }
+}
+return { ROM_BANK, Cartridge };
+})();
+
+// src/cartridge/mbc1.js
+const module6 = (() => {
+const { Cartridge, ROM_BANK } = module5;
+
+/** Up to 2 MB of ROM and 32 KB of RAM. */
+class Mbc1 extends Cartridge {
+  ramOn = false;
+  low = 1; // the lower bits of the bank at 4000
+  high = 0; // two more bits, for the ROM or the RAM
+  mode = 0; // in mode 1 the two bits count at 0000 and a000 as well
+
+  constructor(rom, header) {
+    super(rom, header);
+    // How many of the lower bits are wired to the ROM. Collections of games use
+    // one less, so that every game has 16 banks to itself.
+    this.lowBits = isCollection(rom) ? 4 : 5;
+  }
+
+  command(address, value) {
+    if (address < 0x2000) this.ramOn = (value & 0x0f) === 0x0a;
+    else if (address < 0x4000) this.low = (value & 0x1f) || 1;
+    else if (address < 0x6000) this.high = value & 0x03;
+    else this.mode = value & 0x01;
+
+    const group = this.high << this.lowBits;
+    this.showRom(this.mode ? group : 0, group | (this.low & ((1 << this.lowBits) - 1)));
+    this.showRam(this.mode ? this.high : 0);
+  }
+}
+
+/**
+ * Whether a ROM holds a collection of games. Nothing in the header says so, but
+ * every game in it has a header, and so its own copy of the logo.
+ */
+function isCollection(rom) {
+  if (rom.length !== 64 * ROM_BANK) return false;
+  const logo = (bank) => rom.subarray(bank * ROM_BANK + 0x0104, bank * ROM_BANK + 0x0134);
+  const own = logo(0);
+  if (own.every((byte) => byte === own[0])) return false; // empty
+  const copies = [0x10, 0x20, 0x30].filter((bank) => logo(bank).every((byte, i) => byte === own[i]));
+  return copies.length >= 2;
+}
+return { Mbc1 };
+})();
+
+// src/cartridge/mbc2.js
+const module7 = (() => {
+const { Cartridge } = module5;
+
+/** Up to 256 KB of ROM, and 512 half bytes of RAM in the chip itself. */
+class Mbc2 extends Cartridge {
+  ramOn = false;
+
+  command(address, value) {
+    if (address >= 0x4000) return;
+    if (address & 0x0100) this.showRom(0, (value & 0x0f) || 1);
+    else this.ramOn = (value & 0x0f) === 0x0a;
+  }
+
+  readRam(offset) { return super.readRam(offset) | 0xf0; }
+  writeRam(offset, value) { super.writeRam(offset, value & 0x0f); }
+}
+return { Mbc2 };
+})();
+
+// src/cartridge/clock.js
+const module8 = (() => {
+const CYCLES_PER_SECOND = 1024 * 1024;
+const BITS = [0x3f, 0x3f, 0x1f, 0xff, 0xc1]; // the bits that each of the five registers has
+
+/**
+ * The clock in some cartridges with an MBC3: seconds, minutes, hours and 511
+ * days. It counts the time of the emulated machine, so it runs faster or slower
+ * together with the game.
+ */
+class Clock {
+  seconds = 0;
+  minutes = 0;
+  hours = 0;
+  days = 0;
+  halted = false;
+  overflowed = false; // more than 511 days have passed
+  cycles = 0; // machine cycles since the last full second
+  latched = new Uint8Array(5); // the registers as the game sees them
+
+  /** One machine cycle passes. */
+  tick() {
+    if (this.halted || ++this.cycles < CYCLES_PER_SECOND) return;
+    this.cycles = 0;
+    this.nextSecond();
+  }
+
+  /** Each part carries over at its exact limit only; a value beyond it runs on to the end of its bits. */
+  nextSecond() {
+    this.seconds = (this.seconds + 1) & 0x3f;
+    if (this.seconds !== 60) return;
+    this.seconds = 0;
+    this.minutes = (this.minutes + 1) & 0x3f;
+    if (this.minutes !== 60) return;
+    this.minutes = 0;
+    this.hours = (this.hours + 1) & 0x1f;
+    if (this.hours !== 24) return;
+    this.hours = 0;
+    this.days = (this.days + 1) & 0x1ff;
+    if (this.days === 0) this.overflowed = true;
+  }
+
+  /** Lets seconds pass at once, for the time in which nobody played. */
+  advance(seconds) {
+    if (this.halted) return;
+    for (; seconds > 0 && (this.seconds > 59 || this.minutes > 59 || this.hours > 23); seconds--) this.nextSecond();
+    if (seconds <= 0) return;
+    const time = ((this.days * 24 + this.hours) * 60 + this.minutes) * 60 + this.seconds + seconds;
+    const days = Math.floor(time / 86400);
+    this.seconds = time % 60;
+    this.minutes = Math.floor(time / 60) % 60;
+    this.hours = Math.floor(time / 3600) % 24;
+    this.days = days % 512;
+    if (days > 511) this.overflowed = true;
+  }
+
+  /** The time that runs, in the form of the five registers. */
+  registers() {
+    const control = (this.days >> 8) | (this.halted ? 0x40 : 0) | (this.overflowed ? 0x80 : 0);
+    return [this.seconds, this.minutes, this.hours, this.days & 0xff, control];
+  }
+
+  /** Sets the time that runs and the copy that the game sees, both in the form of the five registers. */
+  set(running, latched) {
+    running.forEach((value, register) => this.write(register, value));
+    this.latched.set(latched.map((value, register) => value & BITS[register]));
+  }
+
+  /** Copies the time to where the game can read it. */
+  latch() { this.latched.set(this.registers()); }
+
+  read(register) { return this.latched[register]; }
+
+  /** Sets the running time and the copy together. */
+  write(register, value) {
+    value &= BITS[register];
+    this.latched[register] = value;
+    if (register === 0) { this.seconds = value; this.cycles = 0; }
+    else if (register === 1) this.minutes = value;
+    else if (register === 2) this.hours = value;
+    else if (register === 3) this.days = (this.days & 0x100) | value;
+    else {
+      this.days = ((value & 0x01) << 8) | (this.days & 0xff);
+      this.halted = (value & 0x40) !== 0;
+      this.overflowed = (value & 0x80) !== 0;
+    }
+  }
+}
+return { Clock };
+})();
+
+// src/cartridge/mbc3.js
+const module9 = (() => {
+const { Cartridge, ROM_BANK } = module5;
+const { Clock } = module8;
+
+/** Up to 2 MB of ROM and 32 KB of RAM, sometimes with a clock. A larger kind, MBC30, has twice as much of both. */
+class Mbc3 extends Cartridge {
+  ramOn = false;
+  shown = 0; // what is at a000: a bank of RAM, or from 08 to 0c a register of the clock
+  latchReady = false; // a 0 has come, and a 1 now copies the time
+
+  constructor(rom, header) {
+    super(rom, header);
+    this.bankBits = rom.length > 128 * ROM_BANK ? 0xff : 0x7f;
+    if (header.clock) this.clock = new Clock();
+  }
+
+  command(address, value) {
+    if (address < 0x2000) this.ramOn = (value & 0x0f) === 0x0a;
+    else if (address < 0x4000) this.showRom(0, (value & this.bankBits) || 1);
+    else if (address < 0x6000) {
+      this.shown = value & 0x0f;
+      this.showRam(this.shown);
+    } else {
+      if (this.latchReady && value === 1) this.clock?.latch();
+      this.latchReady = value === 0;
+    }
+  }
+
+  readRam(offset) {
+    if (this.shown < 0x08) return super.readRam(offset);
+    return this.ramOn && this.clock && this.shown <= 0x0c ? this.clock.read(this.shown - 0x08) : 0xff;
+  }
+
+  writeRam(offset, value) {
+    if (this.shown < 0x08) super.writeRam(offset, value);
+    else if (this.ramOn && this.clock && this.shown <= 0x0c) {
+      this.clock.write(this.shown - 0x08, value);
+      this.unsaved = true;
+    }
+  }
+}
+return { Mbc3 };
+})();
+
+// src/cartridge/mbc5.js
+const module10 = (() => {
+const { Cartridge } = module5;
+
+/** Up to 8 MB of ROM and 128 KB of RAM. Some cartridges with this chip have a motor that shakes the console. */
+class Mbc5 extends Cartridge {
+  ramOn = false;
+  bank = 1; // at 4000; bank 0 is allowed here
+
+  command(address, value) {
+    if (address < 0x2000) this.ramOn = value === 0x0a;
+    else if (address < 0x3000) this.bank = (this.bank & 0x100) | value;
+    else if (address < 0x4000) this.bank = ((value & 0x01) << 8) | (this.bank & 0xff);
+    else if (address < 0x6000) this.showRam(value & (this.header.rumble ? 0x07 : 0x0f)); // bit 3 runs the motor
+    this.showRom(0, this.bank);
+  }
+}
+return { Mbc5 };
+})();
+
+// src/cartridge/load.js
+const module11 = (() => {
+const { crc32 } = module1;
+const { readHeader } = module4;
+const { Cartridge } = module5;
+const { Mbc1 } = module6;
+const { Mbc2 } = module7;
+const { Mbc3 } = module9;
+const { Mbc5 } = module10;
+
+const CHIPS = { none: Cartridge, MBC1: Mbc1, MBC2: Mbc2, MBC3: Mbc3, MBC5: Mbc5 };
+const LARGEST = 8 * 1024 * 1024;
+
+/** A file that cannot be played. The message is meant for the person who picked it. */
+class CartridgeError extends Error {}
+
+/** Makes a cartridge out of the bytes of a .gb file. */
+function loadCartridge(file) {
+  if (file.length < 0x0150) throw new CartridgeError('This file is too small to be a Game Boy game.');
+  if (file[0] === 0x50 && file[1] === 0x4b && file[2] === 0x03 && file[3] === 0x04) {
+    throw new CartridgeError('This is a ZIP archive. Unpack it first, then open the .gb file inside.');
+  }
+  if (file.length > LARGEST) throw new CartridgeError('This file is too large to be a Game Boy game.');
+  const header = readHeader(file);
+  if (!header.chip) throw new CartridgeError(`This is no Game Boy game, or a very unusual one: its cartridge type is unknown (${hex(header.type)}).`);
+  const Chip = CHIPS[header.chip];
+  if (!Chip) throw new CartridgeError(`This game needs a cartridge with the chip ${header.chip}, which this emulator does not have.`);
+
+  let size = 32 * 1024;
+  while (size < Math.max(file.length, header.romSize ?? 0)) size *= 2;
+  const rom = new Uint8Array(size).fill(0xff);
+  rom.set(file);
+  const cartridge = new Chip(rom, header);
+  cartridge.id = crc32(rom);
+  cartridge.warnings = findWarnings(file, header);
+  return cartridge;
+}
+
+function findWarnings(file, header) {
+  const warnings = [];
+  if (!header.checksumRight) warnings.push('The checksum in the header is wrong, so a real Game Boy would not start this game. The file may be damaged.');
+  if (file.length < header.romSize) warnings.push(`The file holds ${Math.floor(file.length / 1024)} KB, but the game should have ${header.romSize / 1024} KB. Part of it may be missing.`);
+  if (header.colorOnly) warnings.push('This game was made for the Game Boy Color only, so it may not run here.');
+  return warnings;
+}
+
+const hex = (n) => n.toString(16).padStart(2, '0');
+return { CartridgeError, loadCartridge };
+})();
+
+// src/app/files.js
+const module12 = (() => {
+// Handing the user a file, and reading one.
+
+/** A file name that every system accepts. */
+const fileName = (name, ending) => `${name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[.\s]+/, '') || 'game'}${ending}`;
+
+function download(name, bytes) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+function readBytes(file) {
+  return new Promise((done, failed) => {
+    const reader = new FileReader();
+    reader.onload = () => done(new Uint8Array(reader.result));
+    reader.onerror = () => failed(new Error('This file could not be read.'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+return { fileName, download, readBytes };
+})();
+
+// src/app/page.js
+const module13 = (() => {
+// Short ways to the elements of the page.
+const $ = (id) => document.getElementById(id);
+/** Shows a text, or nothing at all if it is empty. */
+function tell(id, text) {
+  if ($(id).textContent !== text) $(id).textContent = text;
+  $(id).hidden = !text;
+}
+/** Marks one of several buttons as the chosen one. */
+const choose = (ids, chosen) => { for (const id of ids) $(id).setAttribute('aria-pressed', id === chosen); };
+return { $, tell, choose };
+})();
+
+// src/app/guide.js
+const module14 = (() => {
+// The guide that lies over the picture while it is open.
+const { $ } = module13;
+
+function createGuide() {
+  const guide = $('guide'), opener = $('show-guide');
+  let byMouse = false; // then the keys go back to the game, if there is one
+  function turn(open) {
+    guide.hidden = !open;
+    opener.setAttribute('aria-expanded', open);
+    if (open) guide.scrollTop = 0;
+    (open ? guide : byMouse && !$('screen').hidden ? $('screen') : opener).focus();
+  }
+  opener.addEventListener('click', (e) => {
+    byMouse = e.detail > 0;
+    turn(guide.hidden);
+  });
+  $('close-guide').addEventListener('click', () => turn(false));
+  window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && !guide.hidden) turn(false); });
+  return { get open() { return !guide.hidden; }, close() { if (!guide.hidden) turn(false); } };
+}
+return { createGuide };
+})();
+
+// src/app/note.js
+const module15 = (() => {
+// The line under the picture that says what has just happened, with a way back.
+const { $, tell } = module13;
+
+const STAYS = 20000; // milliseconds
+
+function createNote() {
+  let back = null, until = 0;
+  function clear() {
+    back = null;
+    tell('note-text', '');
+    $('note').hidden = $('undo').hidden = true;
+  }
+  $('undo').addEventListener('click', () => {
+    const undo = back;
+    clear();
+    undo();
+  });
+  return {
+    clear,
+    /** `undo` takes back what the text tells. */
+    say(text, undo = null) {
+      back = undo;
+      until = performance.now() + STAYS;
+      tell('note-text', text);
+      $('note').hidden = false;
+      $('undo').hidden = !undo;
+    },
+    look(now) { if (!$('note').hidden && now > until) clear(); },
+  };
+}
+return { createNote };
+})();
+
+// src/buttons.js
+const module16 = (() => {
+const P1 = 0x00;
+const REQUESTS = 0x0f; // the interrupts that wait, among the registers
+const BUTTON_REQUEST = 0x10;
+
+/** For each button the bit that chooses its half, and its own bit. A 0 means chosen, and pressed. */
+const BUTTONS = new Map([
+  ['right', [0x10, 0x01]], ['left', [0x10, 0x02]], ['up', [0x10, 0x04]], ['down', [0x10, 0x08]],
+  ['a', [0x20, 0x01]], ['b', [0x20, 0x02]], ['select', [0x20, 0x04]], ['start', [0x20, 0x08]],
+]);
+
+/** The eight buttons. The game chooses one half of them or both and sees them in four bits. */
+class Buttons {
+  held = { 0x10: 0, 0x20: 0 }; // the bits of the pressed buttons in each half
+
+  constructor(registers) {
+    this.r = registers; // the bytes from ff00 on
+  }
+
+  press(name) {
+    const [half, bit] = find(name);
+    this.held[half] |= bit;
+    this.update();
+  }
+
+  release(name) {
+    const [half, bit] = find(name);
+    this.held[half] &= ~bit;
+    this.update();
+  }
+
+  /** Whether the game would see a pressed button now. */
+  isAnyVisible() { return (this.r[P1] & 0x0f) !== 0x0f; }
+
+  /** Shows the buttons of the chosen halves, and asks for the interrupt if there is one now and there was none. */
+  update() {
+    const wasVisible = this.isAnyVisible();
+    let visible = 0;
+    for (const half of [0x10, 0x20]) if (!(this.r[P1] & half)) visible |= this.held[half];
+    this.r[P1] = (this.r[P1] & 0xf0) | (visible ^ 0x0f);
+    if (visible && !wasVisible) this.r[REQUESTS] |= BUTTON_REQUEST;
+  }
+}
+
+function find(name) {
+  if (!BUTTONS.has(name)) throw new Error(`There is no button "${name}".`);
+  return BUTTONS.get(name);
+}
+return { Buttons };
+})();
+
+// src/io.js
+const module17 = (() => {
+/**
+ * The registers at ff00 to ff7f: for each one its value after the start-up
+ * program, the bits a game can write, and the bits that always read as 1.
+ * What the bits do belongs to the parts of the machine that own them.
+ */
+const TABLE = {
+  0x00: [0xcf, 0x30, 0xc0], // buttons
+  0x01: [0x00, 0xff, 0x00], // link cable
+  0x02: [0x7e, 0x81, 0x7e],
+  0x04: [0xab, 0x00, 0x00], // timer
+  0x05: [0x00, 0xff, 0x00],
+  0x06: [0x00, 0xff, 0x00],
+  0x07: [0xf8, 0x07, 0xf8],
+  0x0f: [0xe1, 0x1f, 0xe0], // waiting interrupts
+  0x10: [0x80, 0x7f, 0x80], // sound: kept so that games find what they wrote, but never heard
+  0x11: [0xbf, 0xff, 0x3f],
+  0x12: [0xf3, 0xff, 0x00],
+  0x13: [0xff, 0xff, 0xff],
+  0x14: [0xbf, 0xff, 0xbf],
+  0x16: [0x3f, 0xff, 0x3f],
+  0x17: [0x00, 0xff, 0x00],
+  0x18: [0xff, 0xff, 0xff],
+  0x19: [0xbf, 0xff, 0xbf],
+  0x1a: [0x7f, 0x80, 0x7f],
+  0x1b: [0xff, 0xff, 0xff],
+  0x1c: [0x9f, 0x60, 0x9f],
+  0x1d: [0xff, 0xff, 0xff],
+  0x1e: [0xbf, 0xff, 0xbf],
+  0x20: [0xff, 0xff, 0xff],
+  0x21: [0x00, 0xff, 0x00],
+  0x22: [0x00, 0xff, 0x00],
+  0x23: [0xbf, 0xff, 0xbf],
+  0x24: [0x77, 0xff, 0x00],
+  0x25: [0xf3, 0xff, 0x00],
+  0x26: [0xf1, 0x80, 0x70],
+  0x40: [0x91, 0xff, 0x00], // screen
+  0x41: [0x85, 0x78, 0x80],
+  0x42: [0x00, 0xff, 0x00],
+  0x43: [0x00, 0xff, 0x00],
+  0x44: [0x00, 0x00, 0x00],
+  0x45: [0x00, 0xff, 0x00],
+  0x46: [0xff, 0xff, 0x00],
+  0x47: [0xfc, 0xff, 0x00],
+  0x48: [0xff, 0xff, 0x00], // the start-up program leaves this one and the next to chance
+  0x49: [0xff, 0xff, 0x00],
+  0x4a: [0x00, 0xff, 0x00],
+  0x4b: [0x00, 0xff, 0x00],
+};
+for (let i = 0x30; i < 0x40; i++) TABLE[i] = [0x00, 0xff, 0x00]; // the waveform of the sound
+
+const WRITABLE = new Uint8Array(0x80);
+const ALWAYS_ONE = new Uint8Array(0x80).fill(0xff); // as in the places without a register
+for (const [offset, [, writable, alwaysOne]] of Object.entries(TABLE)) {
+  WRITABLE[offset] = writable;
+  ALWAYS_ONE[offset] = alwaysOne;
+}
+
+class IoRegisters {
+  values = new Uint8Array(0x80);
+
+  constructor() { for (const [offset, [start]] of Object.entries(TABLE)) this.values[offset] = start; }
+
+  read(offset) { return this.values[offset] | ALWAYS_ONE[offset]; }
+
+  write(offset, value) {
+    const bits = WRITABLE[offset];
+    this.values[offset] = (value & bits) | (this.values[offset] & ~bits);
+  }
+}
+return { IoRegisters };
+})();
+
+// src/link.js
+const module18 = (() => {
+const SB = 0x01, SC = 0x02;
+const REQUESTS = 0x0f; // the interrupts that wait, among the registers
+const LINK_REQUEST = 0x08;
+
+const CLOCK = 1 << 8; // the bit of the divider that sets the pace: it falls every 128 machine cycles
+
+/**
+ * The link cable with nobody at the other end. A game that sends a byte gets ff
+ * back; one that waits for the other Game Boy to begin waits for ever.
+ */
+class Link {
+  bitsLeft = 0; // of the byte that is being sent
+  wasHigh = false; // the bit of the divider in the last cycle
+
+  constructor(registers) {
+    this.r = registers; // the bytes from ff00 on
+  }
+
+  /** One machine cycle passes, after which the divider stands at `counter`. */
+  tick(counter) {
+    const isHigh = (counter & CLOCK) !== 0, falls = this.wasHigh && !isHigh;
+    this.wasHigh = isHigh;
+    if (!falls || this.bitsLeft === 0) return;
+    this.r[SB] = (this.r[SB] << 1) | 1;
+    if (--this.bitsLeft > 0) return;
+    this.r[SC] &= 0x7f;
+    this.r[REQUESTS] |= LINK_REQUEST;
+  }
+
+  /** The processor has written to SC. */
+  started() { this.bitsLeft = (this.r[SC] & 0x81) === 0x81 ? 8 : 0; }
+}
+return { Link };
+})();
+
+// src/ppu.js
+const module19 = (() => {
+const LCDC = 0x40, STAT = 0x41, SCY = 0x42, SCX = 0x43, LY = 0x44, LYC = 0x45;
+const BGP = 0x47, OBP0 = 0x48, OBP1 = 0x49, WY = 0x4a, WX = 0x4b;
+const REQUESTS = 0x0f; // the interrupts that wait, among the registers
+
+const LINE_DOTS = 456, LINES = 154, WIDTH = 160, HEIGHT = 144;
+const SCAN = 2, DRAW = 3, REST = 0, PAUSE = 1; // the modes, by their numbers in STAT
+const MOST_OBJECTS = 10; // on one line
+
+/**
+ * The part that draws the picture (its name on the chip is PPU).
+ *
+ * It draws one dot at a time and looks at the registers for each, so a game may
+ * change them in the middle of a line. A line has 456 dots, four for every
+ * machine cycle: first the sprites of the line are looked up, then the line is
+ * drawn, and the rest is a break. How long the drawing takes depends on the
+ * scrolling, the window and the sprites, as described in Pan Docs.
+ */
+class Ppu {
+  screen = new Uint8Array(WIDTH * HEIGHT); // the last finished picture: a shade from 0 (white) to 3 for each dot
+  frames = 0; // finished pictures so far
+
+  // The start-up program ends a little before the first line.
+  mode = PAUSE;
+  line = 153;
+  dot = LINE_DOTS - 60;
+
+  next = new Uint8Array(WIDTH * HEIGHT); // the picture being drawn
+  hidden = false; // the first picture after switching on is not shown
+  starting = false; // whether this is the beginning of its first line
+  reason = false; // whether something asks for the STAT interrupt; only a change to true counts
+
+  // The line being drawn
+  drawn = 0; // dots spent on drawing since the beginning, for the tests
+  x = 0;
+  wait = 0; // dots until the next one can be drawn
+  shift = 0; // the part of the horizontal scrolling that is less than a tile
+  column = 0; // the tile being drawn, counted from the left
+  place = 0; // the dot in it, from 0 to 7; 8 means that the next tile is needed
+  low = 0; // its row, as two bytes
+  high = 0;
+
+  windowReached = false; // the line WY has come in this picture
+  inWindow = false;
+  windowLine = -1; // counts only the lines that show the window
+
+  objects = []; // numbers of the sprites on this line, from left to right
+  scanned = 0;
+  objectsDone = 0;
+  objectTile = null; // the background tile behind the last sprite
+  objectColor = new Uint8Array(WIDTH);
+  objectFlags = new Uint8Array(WIDTH);
+
+  constructor(vram, oam, registers) {
+    this.vram = vram;
+    this.oam = oam;
+    this.r = registers; // the bytes from ff00 on
+  }
+
+  /** One machine cycle passes. `oamBusy` says that a copy keeps the sprites from being read. */
+  tick(oamBusy) {
+    if (!(this.r[LCDC] & 0x80)) return;
+    this.dot += 4;
+    if (this.mode === SCAN) {
+      this.scan(oamBusy);
+      if (this.dot === 80) this.beginDrawing();
+    } else if (this.mode === DRAW) {
+      for (let i = 0; i < 4 && this.mode === DRAW; i++) this.drawDot();
+    } else if (this.starting && this.dot === 80) {
+      this.starting = false;
+      this.beginDrawing();
+    } else if (this.dot === LINE_DOTS) {
+      this.beginLine(this.line + 1);
+    } else if (this.line === LINES - 1 && this.dot === 4) {
+      this.setLy(0);
+    }
+  }
+
+  // The timing
+
+  beginLine(line) {
+    this.line = line % LINES;
+    this.dot = 0;
+    if (this.line === HEIGHT) this.finishPicture();
+    this.mode = this.line < HEIGHT ? SCAN : PAUSE;
+    this.setLy(this.line);
+    if (this.mode === PAUSE) return;
+    if (this.r[WY] === this.line) this.windowReached = true;
+    this.objects = [];
+    this.scanned = 0;
+  }
+
+  finishPicture() {
+    if (!this.hidden) this.screen.set(this.next);
+    this.hidden = false;
+    this.frames++;
+    this.windowReached = false;
+    this.windowLine = -1;
+    this.r[REQUESTS] |= 0x01;
+  }
+
+  setLy(line) {
+    this.r[LY] = line;
+    this.updateStat();
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    this.updateStat();
+  }
+
+  /** Brings the lower bits of STAT up to date and asks for the interrupt if one of the chosen reasons is new. */
+  updateStat(chosen = this.r[STAT]) {
+    const same = this.r[LY] === this.r[LYC];
+    this.r[STAT] = (this.r[STAT] & 0xf8) | (same ? 0x04 : 0) | this.mode;
+    const reason = (same && (chosen & 0x40) !== 0) || (this.mode !== DRAW && (chosen & (0x08 << this.mode)) !== 0)
+      || (this.line === HEIGHT && this.dot === 0 && (chosen & 0x20) !== 0); // the pause begins as if it had sprites too
+    if (reason && !this.reason) this.r[REQUESTS] |= 0x02;
+    this.reason = reason;
+  }
+
+  /** The processor has written to one of the registers from ff40 to ff45, which held `old`. */
+  written(offset, old) {
+    if (offset === LCDC) {
+      if ((old ^ this.r[LCDC]) & 0x80) this.restart();
+    } else if (this.r[LCDC] & 0x80) {
+      if (offset === STAT) this.updateStat(0xff); // a fault of the original Game Boy: all are chosen for a moment
+      if (offset === STAT || offset === LYC) this.updateStat();
+    }
+  }
+
+  /** The screen was switched on or off. */
+  restart() {
+    this.windowReached = false;
+    this.windowLine = -1;
+    this.reason = false;
+    this.hidden = true;
+    this.starting = (this.r[LCDC] & 0x80) !== 0;
+    if (this.starting) {
+      // The first line is a little shorter, and its sprites are not looked up.
+      this.line = 0;
+      this.dot = 4;
+      this.windowReached = this.r[WY] === 0;
+      this.objects = [];
+      this.setMode(REST);
+    } else {
+      this.screen.fill(0);
+      this.mode = this.line = this.dot = 0;
+      this.r[LY] = 0;
+      this.r[STAT] &= 0xfc;
+    }
+  }
+
+  // The sprites of a line
+
+  /** Looks at two of the 40 sprites. */
+  scan(oamBusy) {
+    const height = this.objectHeight();
+    for (let i = 0; i < 2; i++, this.scanned++) {
+      const row = this.line + 16 - this.oam[this.scanned * 4];
+      if (!oamBusy && row >= 0 && row < height && this.objects.length < MOST_OBJECTS) this.objects.push(this.scanned);
+    }
+  }
+
+  objectHeight() { return this.r[LCDC] & 0x04 ? 16 : 8; }
+
+  /** Reads a sprite, keeps what is not covered by those further left, and hands back the dots that it takes. */
+  fetchObject(index) {
+    const { oam, vram } = this;
+    const [y, x, number, flags] = [oam[index * 4], oam[index * 4 + 1], oam[index * 4 + 2], oam[index * 4 + 3]];
+    const height = this.objectHeight();
+    let row = (this.line + 16 - y) & (height - 1);
+    if (flags & 0x40) row = height - 1 - row;
+    const tile = height === 16 ? number & 0xfe : number;
+    const low = vram[tile * 16 + row * 2], high = vram[tile * 16 + row * 2 + 1];
+    for (let i = 0; i < 8; i++) {
+      const at = x - 8 + i, bit = flags & 0x20 ? i : 7 - i;
+      const color = ((low >> bit) & 1) | (((high >> bit) & 1) << 1);
+      if (at < 0 || at >= WIDTH || !color || this.objectColor[at]) continue;
+      this.objectColor[at] = color;
+      this.objectFlags[at] = flags;
+    }
+
+    // The background has to be fetched up to the sprite first, which takes longer near the left of a tile.
+    const behind = this.column * 8 + this.place + x - 8 - this.x + (this.inWindow ? 0x1000 : 0);
+    const newTile = behind >> 3 !== this.objectTile;
+    this.objectTile = behind >> 3;
+    if (x === 0) return 11;
+    return 6 + (newTile ? Math.max(0, 5 - (behind & 7)) : 0);
+  }
+
+  // Drawing a line
+
+  beginDrawing() {
+    this.setMode(DRAW);
+    const { oam } = this;
+    this.objects.sort((a, b) => oam[a * 4 + 1] - oam[b * 4 + 1]); // of two at the same place the first stays first
+    this.objectsDone = 0;
+    this.objectTile = null;
+    this.objectColor.fill(0);
+    this.x = 0;
+    this.inWindow = false;
+    this.shift = this.r[SCX] & 7;
+    this.wait = 12 + this.shift;
+    this.column = 0;
+    this.place = this.shift;
+    this.fetchTile();
+  }
+
+  drawDot() {
+    this.drawn++;
+    if (this.wait === 0) this.beforeDot();
+    if (this.wait > 0) { this.wait--; return; }
+    this.next[this.line * WIDTH + this.x] = this.shade();
+    this.place++;
+    this.x++;
+    if (this.x === WIDTH) this.setMode(REST);
+  }
+
+  /** What has to happen before the dot at x can be drawn. */
+  beforeDot() {
+    const { r } = this;
+    if (this.place === 8) {
+      this.column++;
+      this.place = 0;
+      if (this.inWindow && !(r[LCDC] & 0x20)) this.leaveWindow();
+      this.fetchTile();
+    }
+    if (this.windowReached && !this.inWindow && (r[LCDC] & 0x20) && this.windowBegins()) this.enterWindow();
+    if (!(r[LCDC] & 0x02)) return;
+    while (this.wait === 0 && this.objectsDone < this.objects.length) {
+      const index = this.objects[this.objectsDone], x = this.oam[index * 4 + 1];
+      if (x > this.x + 8) return;
+      this.objectsDone++;
+      this.wait += this.fetchObject(index);
+    }
+  }
+
+  windowBegins() { return this.x === 0 ? this.r[WX] <= 7 : this.r[WX] === this.x + 7; }
+
+  enterWindow() {
+    this.inWindow = true;
+    this.windowLine++;
+    this.wait += 6;
+    const skipped = this.x === 0 ? 7 - this.r[WX] + (this.r[WX] === 0 ? this.shift : 0) : 0;
+    this.column = skipped >> 3;
+    this.place = skipped & 7;
+    this.fetchTile();
+  }
+
+  leaveWindow() {
+    this.inWindow = false;
+    this.column = (this.x + this.shift) >> 3;
+    this.place = (this.x + this.shift) & 7;
+  }
+
+  fetchTile() {
+    const { r, vram } = this, lcdc = r[LCDC];
+    const line = this.inWindow ? this.windowLine : (this.line + r[SCY]) & 0xff;
+    const column = this.inWindow ? this.column : (this.column + (r[SCX] >> 3)) & 31;
+    const map = lcdc & (this.inWindow ? 0x40 : 0x08) ? 0x1c00 : 0x1800;
+    const number = vram[map + (line >> 3) * 32 + column];
+    const tile = lcdc & 0x10 || number >= 0x80 ? number : 0x100 + number;
+    this.low = vram[tile * 16 + (line & 7) * 2];
+    this.high = vram[tile * 16 + (line & 7) * 2 + 1];
+  }
+
+  /** The shade of the dot at x, from the background or a sprite. */
+  shade() {
+    const { r, x } = this, bit = 7 - this.place;
+    const color = r[LCDC] & 0x01 ? ((this.low >> bit) & 1) | (((this.high >> bit) & 1) << 1) : 0;
+    const object = r[LCDC] & 0x02 ? this.objectColor[x] : 0, flags = this.objectFlags[x];
+    if (object && !(flags & 0x80 && color)) return (r[flags & 0x10 ? OBP1 : OBP0] >> (object * 2)) & 3;
+    return (r[BGP] >> (color * 2)) & 3;
+  }
+}
+return { Ppu };
+})();
+
+// src/sound.js
+const module20 = (() => {
+const NR10 = 0x10, NR13 = 0x13, NR14 = 0x14, NR52 = 0x26;
+const POWER = 0x80, TRIGGER = 0x80, LENGTH_ON = 0x40;
+const HIGHEST = 2047;
+
+const PACE = 1 << 12; // the bit of the divider that sets the pace: it falls 512 times in a second
+
+// For each channel: where its length, its volume and its start are, the bits
+// that must not all be 0 or it stays off, and its longest length.
+const CHANNELS = [
+  { length: 0x11, volume: 0x12, go: 0x14, loud: 0xf8, longest: 64 },
+  { length: 0x16, volume: 0x17, go: 0x19, loud: 0xf8, longest: 64 },
+  { length: 0x1b, volume: 0x1a, go: 0x1e, loud: 0x80, longest: 256 },
+  { length: 0x20, volume: 0x21, go: 0x23, loud: 0xf8, longest: 64 },
+];
+
+/**
+ * The sound, without any sound. All that is left of it is what a game can see:
+ * which of the four channels are still playing, in the lower bits of ff26. Some
+ * games wait there for the end of a tone, and would wait for ever.
+ */
+class Sound {
+  left = new Uint16Array(4); // what is left of each length
+  step = 0; // from 0 to 7; the lengths count at the even ones, the slide at 2 and 6
+  wasHigh = false; // the bit of the divider in the last cycle
+  leavesOut = false; // the next step, after the sound was switched on in the second half of one
+
+  // The slide of the first channel
+  slides = false;
+  pitch = 0;
+  wait = 0; // until the next slide
+  wentDown = false; // since the start of the channel
+
+  constructor(registers) {
+    this.r = registers; // the bytes from ff00 on
+  }
+
+  /** One machine cycle passes, after which the divider stands at `counter`. */
+  tick(counter) {
+    const isHigh = (counter & PACE) !== 0, falls = this.wasHigh && !isHigh;
+    this.wasHigh = isHigh;
+    if (!falls || !(this.r[NR52] & POWER)) return;
+    if (this.leavesOut) { this.leavesOut = false; return; }
+    if (!(this.step & 1)) for (let i = 0; i < 4; i++) if (this.r[CHANNELS[i].go] & LENGTH_ON) this.countLength(i);
+    if ((this.step & 3) === 2) this.countSlide();
+    this.step = (this.step + 1) & 7;
+  }
+
+  /** The processor has written to one of the registers from ff10 to ff26, which held `old`. */
+  written(offset, old) {
+    const { r } = this;
+    if (offset === NR52) {
+      if ((old ^ r[NR52]) & POWER) this.switchPower();
+      return;
+    }
+    const isOn = (r[NR52] & POWER) !== 0, value = r[offset];
+    if (!isOn) r[offset] = 0;
+    CHANNELS.forEach((channel, i) => {
+      if (offset === channel.length) this.left[i] = channel.longest - (value & (channel.longest - 1)); // even while the sound is off
+      else if (!isOn) return;
+      else if (offset === channel.volume && !(value & channel.loud)) this.end(i);
+      else if (offset === channel.go) this.go(i, value, old);
+    });
+    if (isOn && offset === NR10 && this.wentDown && !(value & 0x08)) this.end(0);
+  }
+
+  switchPower() {
+    if (this.r[NR52] & POWER) { this.step = 0; this.leavesOut = this.wasHigh; }
+    else this.r.fill(0, NR10, NR52 + 1);
+  }
+
+  end(i) { this.r[NR52] &= ~(1 << i); }
+
+  countLength(i) {
+    if (this.left[i] > 0 && --this.left[i] === 0) this.end(i);
+  }
+
+  /** The game has written to the register that starts a channel and says whether its length counts. */
+  go(i, value, old) {
+    const counts = (value & LENGTH_ON) !== 0, isBetween = (this.step & 1) !== 0; // the next step does not count
+    if (isBetween && counts && !(old & LENGTH_ON)) this.countLength(i);
+    if (!(value & TRIGGER)) return;
+    const { volume, loud, longest } = CHANNELS[i];
+    if (this.left[i] === 0) this.left[i] = isBetween && counts ? longest - 1 : longest;
+    this.r[NR52] |= 1 << i;
+    if (i === 0) this.startSlide();
+    if (!(this.r[volume] & loud)) this.end(i);
+  }
+
+  startSlide() {
+    const { r } = this, pace = (r[NR10] >> 4) & 7, shift = r[NR10] & 7;
+    this.pitch = r[NR13] | ((r[NR14] & 7) << 8);
+    this.wait = pace || 8;
+    this.slides = pace > 0 || shift > 0;
+    this.wentDown = false;
+    if (shift > 0) this.nextPitch();
+  }
+
+  countSlide() {
+    const { r } = this, pace = (r[NR10] >> 4) & 7, shift = r[NR10] & 7;
+    if (--this.wait > 0) return;
+    this.wait = pace || 8;
+    if (!this.slides || pace === 0) return;
+    const pitch = this.nextPitch();
+    if (pitch > HIGHEST || shift === 0) return;
+    this.pitch = pitch;
+    r[NR13] = pitch; // its lower half; the game sets the upper one whenever it starts the channel
+    this.nextPitch();
+  }
+
+  /** Works out where the slide leads, and ends the channel if that is too high. */
+  nextPitch() {
+    const by = this.pitch >> (this.r[NR10] & 7);
+    if (this.r[NR10] & 0x08) { this.wentDown = true; return this.pitch - by; }
+    if (this.pitch + by > HIGHEST) this.end(0);
+    return this.pitch + by;
+  }
+}
+return { Sound };
+})();
+
+// src/timer.js
+const module21 = (() => {
+const DIV = 0x04, TIMA = 0x05, TMA = 0x06, TAC = 0x07;
+const REQUESTS = 0x0f; // the interrupts that wait, among the registers
+const TIMER_REQUEST = 0x04;
+
+const START = 0xabcc; // where the start-up program leaves the divider
+const SPEEDS = [1 << 9, 1 << 3, 1 << 5, 1 << 7]; // the bit of the divider that each setting of TAC follows
+
+/**
+ * The divider, a counter that never stops, and the timer that follows one of its bits.
+ *
+ * The timer counts whenever that bit falls from 1 to 0 or is cut off while it
+ * is 1. That is why writing to the divider or to TAC can count as well.
+ */
+class Timer {
+  counter = START; // four steps in a machine cycle; the game sees the upper eight bits
+  overflowed = false; // the timer has just passed 255 and starts again in the next cycle
+  restarted = false; // it has started again in this very cycle
+
+  constructor(registers) {
+    this.r = registers; // the bytes from ff00 on
+  }
+
+  /** One machine cycle passes. */
+  tick() {
+    this.restarted = this.overflowed;
+    if (this.overflowed) {
+      this.overflowed = false;
+      this.r[TIMA] = this.r[TMA];
+      this.r[REQUESTS] |= TIMER_REQUEST;
+    }
+    this.set((this.counter + 4) & 0xffff);
+  }
+
+  set(counter) {
+    const before = this.signal(this.r[TAC]);
+    this.counter = counter;
+    this.r[DIV] = counter >> 8;
+    if (before && !this.signal(this.r[TAC])) this.count();
+  }
+
+  signal(control) { return (control & 0x04) !== 0 && (this.counter & SPEEDS[control & 0x03]) !== 0; }
+
+  count() {
+    this.r[TIMA]++;
+    if (this.r[TIMA] === 0) this.overflowed = true;
+  }
+
+  /** The processor has written to one of the registers from ff04 to ff07, which held `old`. */
+  written(offset, old) {
+    if (offset === DIV) this.set(0);
+    else if (offset === TIMA) this.overflowed = false;
+    else if (offset === TAC && this.signal(old) && !this.signal(this.r[TAC])) this.count();
+    if (this.restarted) this.r[TIMA] = this.r[TMA]; // it is still being filled from TMA
+  }
+}
+return { Timer };
+})();
+
+// src/bus.js
+const module22 = (() => {
+const { Buttons } = module16;
+const { IoRegisters } = module17;
+const { Link } = module18;
+const { Ppu } = module19;
+const { Sound } = module20;
+const { Timer } = module21;
+
+const P1 = 0x00, SC = 0x02, DIV = 0x04, TAC = 0x07, REQUESTS = 0x0f, NR10 = 0x10, NR52 = 0x26, DMA = 0x46; // registers, from ff00 on
+const DMA_LENGTH = 160;
+
+/**
+ * Everything the processor can reach, at its place in the 64 KB of addresses.
+ *
+ * The processor calls exactly one of `read`, `write`, `idle` and `sleep` in every
+ * machine cycle, and each of them first lets that cycle pass for the rest of the machine.
+ */
+class Bus {
+  vram = new Uint8Array(0x2000); // what the picture is made of
+  wram = new Uint8Array(0x2000); // memory for the game
+  oam = new Uint8Array(0xa0); // where the sprites are
+  hram = new Uint8Array(0x7f); // a little more memory for the game
+  io = new IoRegisters();
+  interruptsOn = 0; // ffff: which interrupts the game wants
+
+  ppu = new Ppu(this.vram, this.oam, this.io.values);
+  timer = new Timer(this.io.values);
+  buttons = new Buttons(this.io.values);
+  link = new Link(this.io.values);
+  sound = new Sound(this.io.values);
+
+  // The machine can copy 160 bytes to the sprites by itself (its name is OAM DMA).
+  dmaPlace = DMA_LENGTH; // the next byte to copy
+  dmaSource = 0;
+  dmaWait = 0; // cycles until a new copy begins
+  dmaBusy = false; // a byte is copied in this very cycle
+  dmaByte = 0;
+
+  constructor(cartridge) { this.cartridge = cartridge; }
+
+  read(address) {
+    this.idle();
+    if (this.dmaBusy || (address >= 0x8000 && address < 0xff00)) {
+      if (this.isLocked(address)) return 0xff;
+      if (this.dmaBusy && this.sharesBusWithDma(address)) return this.dmaByte;
+    }
+    return this.peek(address);
+  }
+
+  write(address, value) {
+    this.idle();
+    if (this.isLocked(address) || (this.dmaBusy && this.sharesBusWithDma(address))) return;
+    this.poke(address, value);
+  }
+
+  /** One machine cycle passes. */
+  idle() {
+    this.cartridge.clock?.tick();
+    this.timer.tick();
+    this.link.tick(this.timer.counter);
+    this.sound.tick(this.timer.counter);
+    if (this.dmaPlace < DMA_LENGTH || this.dmaWait > 0 || this.dmaBusy) this.copySprites();
+    this.ppu.tick(this.dmaBusy);
+  }
+
+  /** One machine cycle passes after STOP, when only the clock of the cartridge goes on. */
+  sleep() { this.cartridge.clock?.tick(); }
+
+  // What the processor has to know besides the memory
+
+  /** The interrupts that are both requested and wanted, one bit for each. */
+  interrupts() { return this.io.values[REQUESTS] & this.interruptsOn & 0x1f; }
+
+  acknowledge(bit) { this.io.values[REQUESTS] &= ~bit; }
+
+  buttonHeld() { return this.buttons.isAnyVisible(); }
+
+  resetDivider() { this.timer.written(DIV); }
+
+  // The picture and the copy keep the processor off some places
+
+  /** Whether the processor cannot reach a place now because the picture is made from it. */
+  isLocked(address) {
+    if (address < 0x8000 || address >= 0xff00) return false;
+    if (address < 0xa000) return this.ppu.mode === 3;
+    return address >= 0xfe00 && (this.ppu.mode >= 2 || this.dmaBusy);
+  }
+
+  /** The memory of the screen has a bus of its own; the ROM, the cartridge and the memory for the game share one. */
+  sharesBusWithDma(address) {
+    const isVram = (place) => (place & 0xe000) === 0x8000;
+    return address < 0xfe00 && isVram(address) === isVram(this.dmaSource);
+  }
+
+  /** One cycle of the copy. A new one begins two cycles after the write; until then an older one goes on. */
+  copySprites() {
+    if (this.dmaWait > 0 && --this.dmaWait === 0) {
+      const page = this.io.values[DMA];
+      this.dmaSource = (page < 0xe0 ? page : page - 0x20) << 8;
+      this.dmaPlace = 0;
+    }
+    this.dmaBusy = this.dmaPlace < DMA_LENGTH;
+    if (!this.dmaBusy) return;
+    this.dmaByte = this.peek(this.dmaSource + this.dmaPlace);
+    this.oam[this.dmaPlace++] = this.dmaByte;
+  }
+
+  // Without any time passing, and whether or not the processor could reach the place
+
+  peek(address) {
+    if (address < 0x8000) return this.cartridge.read(address);
+    if (address < 0xa000) return this.vram[address & 0x1fff];
+    if (address < 0xc000) return this.cartridge.read(address);
+    if (address < 0xfe00) return this.wram[address & 0x1fff]; // from e000 on it shows again
+    if (address < 0xfea0) return this.oam[address & 0xff];
+    if (address < 0xff00) return 0x00; // nothing is here
+    if (address < 0xff80) return this.io.read(address & 0x7f);
+    return address < 0xffff ? this.hram[address & 0x7f] : this.interruptsOn;
+  }
+
+  poke(address, value) {
+    if (address < 0x8000) this.cartridge.write(address, value);
+    else if (address < 0xa000) this.vram[address & 0x1fff] = value;
+    else if (address < 0xc000) this.cartridge.write(address, value);
+    else if (address < 0xfe00) this.wram[address & 0x1fff] = value;
+    else if (address < 0xfea0) this.oam[address & 0xff] = value;
+    else if (address < 0xff00) return;
+    else if (address < 0xff80) this.writeRegister(address & 0x7f, value);
+    else if (address < 0xffff) this.hram[address & 0x7f] = value;
+    else this.interruptsOn = value;
+  }
+
+  writeRegister(offset, value) {
+    const old = this.io.values[offset];
+    this.io.write(offset, value);
+    if (offset === P1) this.buttons.update();
+    else if (offset === SC) this.link.started();
+    else if (offset >= DIV && offset <= TAC) this.timer.written(offset, old);
+    else if (offset >= NR10 && offset <= NR52) this.sound.written(offset, old);
+    else if (offset === DMA) this.dmaWait = 2;
+    else if (offset >= 0x40 && offset < 0x46) this.ppu.written(offset, old);
+  }
+}
+return { Bus };
+})();
+
+// src/cpu/registers.js
+const module23 = (() => {
+// The flags, as bits of register F.
+const Z = 0x80; // the result was zero
+const N = 0x40; // the last sum was a subtraction
+const H = 0x20; // carry out of bit 3
+const C = 0x10; // carry out of bit 7
+
+/** Eight registers of 8 bits, which also work as four pairs, and two of 16 bits. */
+class Registers {
+  a = 0; f = 0;
+  b = 0; c = 0;
+  d = 0; e = 0;
+  h = 0; l = 0;
+  sp = 0; pc = 0;
+
+  get af() { return (this.a << 8) | this.f; }
+  set af(value) { this.a = (value >> 8) & 0xff; this.f = value & 0xf0; } // F has no lower half
+  get bc() { return (this.b << 8) | this.c; }
+  set bc(value) { this.b = (value >> 8) & 0xff; this.c = value & 0xff; }
+  get de() { return (this.d << 8) | this.e; }
+  set de(value) { this.d = (value >> 8) & 0xff; this.e = value & 0xff; }
+  get hl() { return (this.h << 8) | this.l; }
+  set hl(value) { this.h = (value >> 8) & 0xff; this.l = value & 0xff; }
+}
+return { Z, N, H, C, Registers };
+})();
+
+// src/cpu/alu.js
+const module24 = (() => {
+// Arithmetic and logic. Operations on A change A and the flags; the others
+// hand their result back and change only the flags.
+const { Z, N, H, C } = module23;
+
+const zero = (value) => (value === 0 ? Z : 0);
+const carryIn = (r) => (r.f & C ? 1 : 0);
+
+function sum(r, value, carry) {
+  const total = r.a + value + carry;
+  const half = (r.a & 0xf) + (value & 0xf) + carry;
+  r.a = total & 0xff;
+  r.f = zero(r.a) | (half > 0xf ? H : 0) | (total > 0xff ? C : 0);
+}
+
+/** A minus the value, for the flags; A itself stays. */
+function difference(r, value, carry) {
+  const total = r.a - value - carry;
+  const half = (r.a & 0xf) - (value & 0xf) - carry;
+  r.f = zero(total & 0xff) | N | (half < 0 ? H : 0) | (total < 0 ? C : 0);
+  return total & 0xff;
+}
+
+function add(r, value) { sum(r, value, 0); }
+function adc(r, value) { sum(r, value, carryIn(r)); }
+function sub(r, value) { r.a = difference(r, value, 0); }
+function sbc(r, value) { r.a = difference(r, value, carryIn(r)); }
+function cp(r, value) { difference(r, value, 0); }
+function and(r, value) { r.a &= value; r.f = zero(r.a) | H; }
+function xor(r, value) { r.a ^= value; r.f = zero(r.a); }
+function or(r, value) { r.a |= value; r.f = zero(r.a); }
+
+function inc(r, value) {
+  const result = (value + 1) & 0xff;
+  r.f = (r.f & C) | zero(result) | ((value & 0xf) === 0xf ? H : 0);
+  return result;
+}
+
+function dec(r, value) {
+  const result = (value - 1) & 0xff;
+  r.f = (r.f & C) | zero(result) | N | ((value & 0xf) === 0 ? H : 0);
+  return result;
+}
+
+/** Puts A right after adding or subtracting numbers written as two decimal digits. */
+function daa(r) {
+  const subtracted = r.f & N;
+  let fix = 0;
+  let carry = r.f & C;
+  if (r.f & H || (!subtracted && (r.a & 0xf) > 9)) fix = 0x06;
+  if (carry || (!subtracted && r.a > 0x99)) { fix |= 0x60; carry = C; }
+  r.a = (subtracted ? r.a - fix : r.a + fix) & 0xff;
+  r.f = zero(r.a) | subtracted | carry;
+}
+
+/** Keeps the result of a shift; the bit that fell out becomes C. */
+function shifted(r, result, out) {
+  r.f = zero(result) | (out ? C : 0);
+  return result;
+}
+
+function rlc(r, v) { return shifted(r, ((v << 1) | (v >> 7)) & 0xff, v & 0x80); }
+function rrc(r, v) { return shifted(r, (v >> 1) | ((v & 1) << 7), v & 1); }
+function rl(r, v) { return shifted(r, ((v << 1) | carryIn(r)) & 0xff, v & 0x80); }
+function rr(r, v) { return shifted(r, (v >> 1) | (carryIn(r) << 7), v & 1); }
+function sla(r, v) { return shifted(r, (v << 1) & 0xff, v & 0x80); }
+function sra(r, v) { return shifted(r, (v >> 1) | (v & 0x80), v & 1); }
+function swap(r, v) { return shifted(r, ((v << 4) | (v >> 4)) & 0xff, 0); }
+function srl(r, v) { return shifted(r, v >> 1, v & 1); }
+
+function bit(r, index, value) {
+  r.f = (r.f & C) | H | zero(value & (1 << index));
+}
+
+function addHL(r, value) {
+  const hl = r.hl;
+  const total = hl + value;
+  r.f = (r.f & Z) | ((hl & 0xfff) + (value & 0xfff) > 0xfff ? H : 0) | (total > 0xffff ? C : 0);
+  r.hl = total;
+}
+
+/** SP plus a signed byte. The flags come from adding the byte to the low half of SP, both unsigned. */
+function offsetSP(r, offset) {
+  const low = r.sp & 0xff;
+  r.f = ((low & 0xf) + (offset & 0xf) > 0xf ? H : 0) | (low + offset > 0xff ? C : 0);
+  return (r.sp + (offset << 24 >> 24)) & 0xffff;
+}
+return { add, adc, sub, sbc, cp, and, xor, or, inc, dec, daa, rlc, rrc, rl, rr, sla, sra, swap, srl, bit, addHL, offsetSP };
+})();
+
+// src/cpu/instructions.js
+const module25 = (() => {
+// What each of the 256 instruction bytes does, and each of the 256 that follow
+// the byte CB. Most of them come in families that differ only in their operand,
+// so the tables are filled family by family.
+const alu = module24;
+const { Z, N, H, C } = module23;
+
+const INSTRUCTIONS = Array(256).fill(null);
+const CB_INSTRUCTIONS = Array(256).fill(null);
+const define = (code, run) => { INSTRUCTIONS[code] = run; };
+
+// The eight operands of 8 bits, in the order of their numbers. The seventh is
+// the byte in memory that HL points to; reaching it takes a cycle.
+const OPERANDS = [
+  { get: (cpu) => cpu.r.b, set: (cpu, value) => { cpu.r.b = value; } },
+  { get: (cpu) => cpu.r.c, set: (cpu, value) => { cpu.r.c = value; } },
+  { get: (cpu) => cpu.r.d, set: (cpu, value) => { cpu.r.d = value; } },
+  { get: (cpu) => cpu.r.e, set: (cpu, value) => { cpu.r.e = value; } },
+  { get: (cpu) => cpu.r.h, set: (cpu, value) => { cpu.r.h = value; } },
+  { get: (cpu) => cpu.r.l, set: (cpu, value) => { cpu.r.l = value; } },
+  { get: (cpu) => cpu.read(cpu.r.hl), set: (cpu, value) => { cpu.write(cpu.r.hl, value); } },
+  { get: (cpu) => cpu.r.a, set: (cpu, value) => { cpu.r.a = value; } },
+];
+const PAIRS = ['bc', 'de', 'hl', 'sp'];
+const STACK_PAIRS = ['bc', 'de', 'hl', 'af'];
+
+define(0x00, () => {}); // NOP
+
+// Loads of 8 bits
+OPERANDS.forEach((to, x) => {
+  define(0x06 | (x << 3), (cpu) => to.set(cpu, cpu.next())); // LD r,n
+  OPERANDS.forEach((from, y) => {
+    define(0x40 | (x << 3) | y, (cpu) => to.set(cpu, from.get(cpu))); // LD r,r
+  });
+});
+define(0x02, (cpu) => cpu.write(cpu.r.bc, cpu.r.a));
+define(0x12, (cpu) => cpu.write(cpu.r.de, cpu.r.a));
+define(0x22, (cpu) => cpu.write(cpu.r.hl++, cpu.r.a));
+define(0x32, (cpu) => cpu.write(cpu.r.hl--, cpu.r.a));
+define(0x0a, (cpu) => { cpu.r.a = cpu.read(cpu.r.bc); });
+define(0x1a, (cpu) => { cpu.r.a = cpu.read(cpu.r.de); });
+define(0x2a, (cpu) => { cpu.r.a = cpu.read(cpu.r.hl++); });
+define(0x3a, (cpu) => { cpu.r.a = cpu.read(cpu.r.hl--); });
+define(0xe0, (cpu) => cpu.write(0xff00 | cpu.next(), cpu.r.a)); // LDH (n),A
+define(0xf0, (cpu) => { cpu.r.a = cpu.read(0xff00 | cpu.next()); });
+define(0xe2, (cpu) => cpu.write(0xff00 | cpu.r.c, cpu.r.a)); // LD (C),A
+define(0xf2, (cpu) => { cpu.r.a = cpu.read(0xff00 | cpu.r.c); });
+define(0xea, (cpu) => cpu.write(cpu.nextWord(), cpu.r.a)); // LD (nn),A
+define(0xfa, (cpu) => { cpu.r.a = cpu.read(cpu.nextWord()); });
+
+// Loads of 16 bits
+PAIRS.forEach((pair, x) => define(0x01 | (x << 4), (cpu) => { cpu.r[pair] = cpu.nextWord(); })); // LD rr,nn
+define(0x08, (cpu) => { // LD (nn),SP
+  const address = cpu.nextWord();
+  cpu.write(address, cpu.r.sp & 0xff);
+  cpu.write((address + 1) & 0xffff, cpu.r.sp >> 8);
+});
+define(0xf8, (cpu) => { // LD HL,SP+e
+  cpu.r.hl = alu.offsetSP(cpu.r, cpu.next());
+  cpu.idle();
+});
+define(0xf9, (cpu) => { cpu.r.sp = cpu.r.hl; cpu.idle(); }); // LD SP,HL
+STACK_PAIRS.forEach((pair, x) => {
+  define(0xc5 | (x << 4), (cpu) => { cpu.idle(); cpu.push(cpu.r[pair]); });
+  define(0xc1 | (x << 4), (cpu) => { cpu.r[pair] = cpu.pop(); });
+});
+
+// Arithmetic of 8 bits
+[alu.add, alu.adc, alu.sub, alu.sbc, alu.and, alu.xor, alu.or, alu.cp].forEach((operation, x) => {
+  OPERANDS.forEach((from, y) => {
+    define(0x80 | (x << 3) | y, (cpu) => operation(cpu.r, from.get(cpu)));
+  });
+  define(0xc6 | (x << 3), (cpu) => operation(cpu.r, cpu.next()));
+});
+OPERANDS.forEach((operand, x) => {
+  define(0x04 | (x << 3), (cpu) => operand.set(cpu, alu.inc(cpu.r, operand.get(cpu))));
+  define(0x05 | (x << 3), (cpu) => operand.set(cpu, alu.dec(cpu.r, operand.get(cpu))));
+});
+[alu.rlc, alu.rrc, alu.rl, alu.rr].forEach((rotate, x) => { // RLCA, RRCA, RLA, RRA
+  define(0x07 | (x << 3), ({ r }) => { r.a = rotate(r, r.a); r.f &= ~Z; });
+});
+define(0x27, ({ r }) => alu.daa(r));
+define(0x2f, ({ r }) => { r.a ^= 0xff; r.f |= N | H; }); // CPL
+define(0x37, ({ r }) => { r.f = (r.f & Z) | C; }); // SCF
+define(0x3f, ({ r }) => { r.f = (r.f & (Z | C)) ^ C; }); // CCF
+
+// Arithmetic of 16 bits
+PAIRS.forEach((pair, x) => {
+  define(0x03 | (x << 4), (cpu) => { cpu.r[pair] = (cpu.r[pair] + 1) & 0xffff; cpu.idle(); });
+  define(0x0b | (x << 4), (cpu) => { cpu.r[pair] = (cpu.r[pair] - 1) & 0xffff; cpu.idle(); });
+  define(0x09 | (x << 4), (cpu) => { alu.addHL(cpu.r, cpu.r[pair]); cpu.idle(); });
+});
+define(0xe8, (cpu) => { // ADD SP,e
+  cpu.r.sp = alu.offsetSP(cpu.r, cpu.next());
+  cpu.idle();
+  cpu.idle();
+});
+
+// Jumps
+const jump = (cpu, address) => { cpu.r.pc = address; cpu.idle(); };
+const jumpBy = (cpu, offset) => jump(cpu, (cpu.r.pc + (offset << 24 >> 24)) & 0xffff);
+const call = (cpu, address) => { cpu.idle(); cpu.push(cpu.r.pc); cpu.r.pc = address; };
+const CONDITIONS = [(f) => !(f & Z), (f) => f & Z, (f) => !(f & C), (f) => f & C]; // NZ, Z, NC, C
+
+define(0xc3, (cpu) => jump(cpu, cpu.nextWord()));
+define(0xe9, ({ r }) => { r.pc = r.hl; }); // JP HL
+define(0x18, (cpu) => jumpBy(cpu, cpu.next()));
+define(0xcd, (cpu) => call(cpu, cpu.nextWord()));
+define(0xc9, (cpu) => jump(cpu, cpu.pop())); // RET
+CONDITIONS.forEach((holds, x) => {
+  define(0xc2 | (x << 3), (cpu) => { const to = cpu.nextWord(); if (holds(cpu.r.f)) jump(cpu, to); });
+  define(0x20 | (x << 3), (cpu) => { const by = cpu.next(); if (holds(cpu.r.f)) jumpBy(cpu, by); });
+  define(0xc4 | (x << 3), (cpu) => { const to = cpu.nextWord(); if (holds(cpu.r.f)) call(cpu, to); });
+  define(0xc0 | (x << 3), (cpu) => { cpu.idle(); if (holds(cpu.r.f)) jump(cpu, cpu.pop()); });
+});
+for (let x = 0; x < 8; x++) define(0xc7 | (x << 3), (cpu) => call(cpu, x * 8)); // RST
+
+// Shifts and single bits, after the byte CB
+define(0xcb, (cpu) => CB_INSTRUCTIONS[cpu.next()](cpu));
+OPERANDS.forEach((operand, y) => {
+  [alu.rlc, alu.rrc, alu.rl, alu.rr, alu.sla, alu.sra, alu.swap, alu.srl].forEach((shift, x) => {
+    CB_INSTRUCTIONS[(x << 3) | y] = (cpu) => operand.set(cpu, shift(cpu.r, operand.get(cpu)));
+  });
+  for (let index = 0; index < 8; index++) {
+    const low = (index << 3) | y;
+    CB_INSTRUCTIONS[0x40 | low] = (cpu) => alu.bit(cpu.r, index, operand.get(cpu));
+    CB_INSTRUCTIONS[0x80 | low] = (cpu) => operand.set(cpu, operand.get(cpu) & ~(1 << index)); // RES
+    CB_INSTRUCTIONS[0xc0 | low] = (cpu) => operand.set(cpu, operand.get(cpu) | (1 << index)); // SET
+  }
+});
+
+// The processor itself
+define(0xf3, (cpu) => { cpu.ime = false; }); // DI
+define(0xfb, (cpu) => { cpu.imeSoon = true; }); // EI
+define(0xd9, (cpu) => { jump(cpu, cpu.pop()); cpu.ime = true; }); // RETI
+define(0x76, (cpu) => { cpu.halt(); });
+define(0x10, (cpu) => { cpu.stop(); });
+for (const code of [0xd3, 0xdb, 0xdd, 0xe3, 0xe4, 0xeb, 0xec, 0xed, 0xf4, 0xfc, 0xfd]) {
+  define(code, (cpu) => { cpu.locked = true; });
+}
+return { INSTRUCTIONS };
+})();
+
+// src/cpu/cpu.js
+const module26 = (() => {
+const { Registers } = module23;
+const { INSTRUCTIONS } = module25;
+
+/**
+ * The processor of the Game Boy, a Sharp SM83.
+ *
+ * It sees the rest of the machine only through `bus`, and calls it exactly
+ * once in every machine cycle: `read(address)`, `write(address, value)`, or
+ * `idle()` when the processor works on its own. So the bus is also the clock.
+ * After STOP it calls `sleep()` instead. Besides, it asks the bus for
+ * `interrupts()` and for `buttonHeld()`, and tells it to `acknowledge(bit)` an
+ * interrupt and to `resetDivider()`; none of these takes any time.
+ */
+class Cpu {
+  r = new Registers();
+  cycles = 0; // machine cycles since the start
+  ime = false; // whether interrupts are allowed ("interrupt master enable")
+  imeSoon = false; // EI has run, and allows them only after the next instruction
+  halted = false; // waiting after HALT
+  stopped = false; // waiting after STOP
+  repeats = false; // the next byte is read twice, a fault of the original after HALT
+  locked = false; // hung up on a byte that is no instruction
+
+  constructor(bus) { this.bus = bus; }
+
+  /** Runs one instruction or goes to an interrupt, and hands back the machine cycles it took. */
+  step() {
+    const before = this.cycles;
+    if (this.stopped && this.bus.buttonHeld()) this.stopped = false;
+    if (this.stopped) this.sleep();
+    else if (this.locked) this.idle();
+    else this.run();
+    return this.cycles - before;
+  }
+
+  /**
+   * Fetches the next instruction and runs it. An interrupt that waits by the
+   * end of the fetch comes first, and the fetched byte is then thrown away.
+   * HALT fetches the same byte again and again until an interrupt waits.
+   */
+  run() {
+    const code = this.read(this.r.pc);
+    const waiting = this.bus.interrupts() !== 0;
+    if (waiting) this.halted = false;
+    if (this.halted) return;
+    if (waiting && this.ime) { this.interrupt(); return; }
+    this.advance();
+    if (this.imeSoon) { this.imeSoon = false; this.ime = true; }
+    INSTRUCTIONS[code](this);
+  }
+
+  /** Calls the routine of the first waiting interrupt. */
+  interrupt() {
+    this.ime = false;
+    this.imeSoon = false;
+    this.idle();
+    this.idle();
+    const { pc } = this.r;
+    this.pushByte(pc >> 8);
+    const waiting = this.bus.interrupts(); // the byte just stored may have changed it, even to none
+    this.pushByte(pc & 0xff);
+    const bit = waiting & -waiting;
+    this.bus.acknowledge(bit);
+    this.r.pc = bit ? 0x40 + 8 * Math.log2(bit) : 0x0000;
+  }
+
+  halt() {
+    if (!this.bus.interrupts()) this.halted = true;
+    else if (this.ime) this.r.pc = (this.r.pc - 1) & 0xffff; // only straight after EI: the interrupt comes first and returns to HALT
+    else this.repeats = true;
+  }
+
+  stop() {
+    const waiting = this.bus.interrupts() !== 0;
+    if (!waiting) this.next(); // a second byte that means nothing
+    if (this.bus.buttonHeld()) { this.halted = !waiting; return; }
+    this.stopped = true;
+    this.bus.resetDivider();
+  }
+
+  read(address) { this.cycles++; return this.bus.read(address); }
+  write(address, value) { this.cycles++; this.bus.write(address, value); }
+  idle() { this.cycles++; this.bus.idle(); }
+  sleep() { this.cycles++; this.bus.sleep(); }
+
+  /** The next byte of the program. */
+  next() {
+    const value = this.read(this.r.pc);
+    this.advance();
+    return value;
+  }
+
+  advance() {
+    if (this.repeats) this.repeats = false;
+    else this.r.pc = (this.r.pc + 1) & 0xffff;
+  }
+
+  /** The next two bytes of the program, low byte first. */
+  nextWord() {
+    const low = this.next();
+    return low | (this.next() << 8);
+  }
+
+  push(value) {
+    this.pushByte(value >> 8);
+    this.pushByte(value & 0xff);
+  }
+
+  pushByte(value) {
+    this.r.sp = (this.r.sp - 1) & 0xffff;
+    this.write(this.r.sp, value);
+  }
+
+  pop() {
+    const low = this.read(this.r.sp);
+    this.r.sp = (this.r.sp + 1) & 0xffff;
+    const high = this.read(this.r.sp);
+    this.r.sp = (this.r.sp + 1) & 0xffff;
+    return low | (high << 8);
+  }
+}
+return { Cpu };
+})();
+
+// src/gameboy.js
+const module27 = (() => {
+const { Bus } = module22;
+const { Cpu } = module26;
+
+/**
+ * The whole machine with a cartridge in it, at the moment when its own start-up
+ * program has ended and the game begins. That program is Nintendo's, so it is
+ * not part of this project; only the state it leaves behind is.
+ */
+class GameBoy {
+  constructor(cartridge) {
+    this.cartridge = cartridge;
+    this.bus = new Bus(cartridge);
+    this.cpu = new Cpu(this.bus);
+    const af = cartridge.rom[0x014d] === 0 ? 0x0180 : 0x01b0; // left over from working out the checksum
+    Object.assign(this.cpu.r, { af, bc: 0x0013, de: 0x00d8, hl: 0x014d, sp: 0xfffe, pc: 0x0100 });
+  }
+
+  /** Runs one instruction and hands back the machine cycles it took. */
+  step() { return this.cpu.step(); }
+
+  // The buttons: right, left, up, down, a, b, select, start
+  press(button) { this.bus.buttons.press(button); }
+  release(button) { this.bus.buttons.release(button); }
+}
+return { GameBoy };
+})();
+
+// src/app/controls.js
+const module28 = (() => {
+// The keys of the keyboard, by their place on it, and the buttons of the console.
+
+const KEYS = {
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  KeyX: 'a', KeyZ: 'b', Enter: 'start', Backspace: 'select',
+};
+const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
+
+function createControls(gameboy) {
+  const held = new Set(); // the buttons whose keys are down, in the order they were pressed
+
+  /** The control cross cannot go two opposite ways at once, and some games go wrong if it does. The later way counts. */
+  function update() {
+    const order = [...held];
+    for (const button of Object.values(KEYS)) {
+      const covered = order.indexOf(OPPOSITE[button]) > order.indexOf(button);
+      if (held.has(button) && !covered) gameboy.press(button); else gameboy.release(button);
+    }
+  }
+  return {
+    /** Tells whether the key is a button of the console. */
+    down(key) {
+      if (!Object.hasOwn(KEYS, key)) return false;
+      held.add(KEYS[key]);
+      update();
+      return true;
+    },
+    up(key) { if (held.delete(KEYS[key])) update(); },
+    releaseAll() { held.clear(); update(); },
+  };
+}
+return { createControls };
+})();
+
+// src/app/keeper.js
+const module29 = (() => {
+// Watches whether the game has written to its cartridge, and has that kept.
+
+const QUIET = 1000;   // milliseconds without writing, so that a save is not kept half written
+const LONGEST = 5000; // for games that never stop writing
+
+function createKeeper(cartridge, keep) {
+  let first = null, last = null; // when the game began to write what is not kept yet, and wrote last
+  function done() { first = last = null; cartridge.unsaved = false; keep(); }
+  return {
+    /** To be called now and then, with the time in milliseconds. */
+    look(now) {
+      if (cartridge.unsaved) {
+        cartridge.unsaved = false;
+        first ??= now;
+        last = now;
+      }
+      if (first !== null && (now - last >= QUIET || now - first >= LONGEST)) done();
+    },
+    /** For the moment when the page or the game is left. */
+    now() { if (cartridge.unsaved || first !== null) done(); },
+  };
+}
+return { createKeeper };
+})();
+
+// src/app/runner.js
+const module30 = (() => {
+// Lets the machine run as fast as the clock on the wall, or at another speed.
+
+const CYCLES_PER_SECOND = 1024 * 1024;
+const FASTEST = Infinity;
+
+const MOST_CATCH_UP = 0.1; // seconds; after a longer stop the game goes on from where it was
+const BUSY = 12;           // milliseconds of work for one picture, so that the browser stays quick
+const MOST_FASTEST = 1;    // seconds of the game for one picture, even if the clock stands still
+const AT_ONCE = 2000;      // machine cycles between two looks at the clock
+
+/** Gives a function that is called for every picture, with the seconds since the last one. */
+function createRunner(gameboy, clock = () => performance.now()) {
+  let owed = 0; // machine cycles; less than none if the last instruction ran over the end
+  return (seconds, speed) => {
+    owed += (speed === FASTEST ? MOST_FASTEST : Math.min(seconds, MOST_CATCH_UP) * speed) * CYCLES_PER_SECOND;
+    const start = clock();
+    while (owed > 0) {
+      const wanted = Math.min(owed, AT_ONCE);
+      let done = 0;
+      while (done < wanted && !gameboy.cpu.locked) done += gameboy.step();
+      owed -= done;
+      if (gameboy.cpu.locked || (owed > 0 && clock() - start >= BUSY)) owed = 0;
+    }
+  };
+}
+return { CYCLES_PER_SECOND, FASTEST, createRunner };
+})();
+
+// src/app/play.js
+const module31 = (() => {
+// A game in the machine, together with what belongs to it on the page.
+const { GameBoy } = module27;
+const { loadCartridge } = module11;
+const { loadBattery, saveBattery } = module3;
+const { createControls } = module28;
+const { createKeeper } = module29;
+const { createRunner } = module30;
+
+const seconds = () => Date.now() / 1000;
+
+/**
+ * Switches the console on with a game. `save` is what its cartridge keeps.
+ * `keep` is called with the bytes whenever there is something new to keep.
+ */
+function play({ file, name, save = null, keep }) {
+  const cartridge = loadCartridge(file);
+  if (save) loadBattery(cartridge, save, seconds());
+  const gameboy = new GameBoy(cartridge);
+  const saved = () => saveBattery(cartridge, seconds());
+  return {
+    file, name, keep, gameboy, saved,
+    key: cartridge.id.toString(16).padStart(8, '0'),
+    warnings: cartridge.warnings,
+    run: createRunner(gameboy),
+    controls: createControls(gameboy),
+    keeper: createKeeper(cartridge, () => { const bytes = saved(); if (bytes) keep(bytes); }),
+    /** The same game from its start, with what its cartridge keeps now or with another save. */
+    again: (other) => play({ file, name, keep, save: other ?? saved() }),
+  };
+}
+return { play };
+})();
+
+// src/app/screen.js
+const module32 = (() => {
+// The picture of the console on the page.
+
+const WIDTH = 160, HEIGHT = 144;
+
+/** The four shades, from light to dark. */
+const COLOURS = {
+  green: [[224, 232, 176], [152, 174, 98], [76, 112, 66], [24, 46, 38]],
+  grey: [[255, 255, 255], [170, 170, 170], [85, 85, 85], [0, 0, 0]],
+};
+
+/** Turns shades from 0 to 3 into the bytes red, green, blue and opacity. */
+function paint(shades, colours, pixels) {
+  for (let i = 0, at = 0; i < shades.length; i++) {
+    const [red, green, blue] = colours[shades[i]];
+    pixels[at++] = red;
+    pixels[at++] = green;
+    pixels[at++] = blue;
+    pixels[at++] = 255;
+  }
+}
+
+/**
+ * The size of the picture on the page: the largest one whose dots are all
+ * equally large. `sharpness` is how many pixels of the display one pixel of the page has.
+ */
+function fitScreen(width, height, sharpness) {
+  const room = Math.min(width / WIDTH, height / HEIGHT);
+  const pixels = Math.floor(room * sharpness); // of the display, for each dot
+  if (pixels === 0) return { width: WIDTH * room, height: HEIGHT * room };
+  return { width: WIDTH * pixels / sharpness, height: HEIGHT * pixels / sharpness };
+}
+return { WIDTH, COLOURS, paint, fitScreen };
+})();
+
+// src/app/slots.js
+const module33 = (() => {
+// The four places for saved moments, each with its picture.
+const { $, choose } = module13;
+const { paint } = module32;
+
+const SLOTS = [1, 2, 3, 4];
+const ids = SLOTS.map((slot) => `slot-${slot}`);
+const time = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** Shows what is in the slots: for each a moment { screen, when } or null. */
+function showSlots(moments, chosen, colours) {
+  choose(ids, `slot-${chosen}`);
+  for (const slot of SLOTS) {
+    const canvas = $(`slot-${slot}`).querySelector('canvas'), ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (moments[slot]) drawScreen(canvas, moments[slot].screen, colours);
+  }
+  const moment = moments[chosen];
+  $('slot-info').textContent = `Slot ${chosen}: ${moment ? time.format(moment.when) : 'empty'}`;
+  $('load').disabled = !moment;
+}
+
+function drawScreen(canvas, shades, colours) {
+  const ctx = canvas.getContext('2d'), image = ctx.createImageData(canvas.width, canvas.height);
+  paint(shades, colours, image.data);
+  ctx.putImageData(image, 0, 0);
+}
+return { SLOTS, showSlots, drawScreen };
+})();
+
+// src/app/store.js
+const module34 = (() => {
+// Keeps saved games in the browser, from one visit to the next.
+
+const NAME = 'gameboy', PART = 'kept';
+
+const answer = (request) => new Promise((done, failed) => {
+  request.onsuccess = () => done(request.result);
+  request.onerror = () => failed(request.error);
+});
+
+/**
+ * `browser` gives the indexedDB of the page. If that is missing, forbidden or
+ * full, everything is kept until the page is closed, and `lasting` tells so.
+ */
+function createStore(browser) {
+  const here = new Map(); // what the browser did not take; null for what it did not delete
+  let database = null, lasting = true;
+
+  function open() {
+    const request = browser().open(NAME, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(PART);
+    return answer(request);
+  }
+  /** Reads or writes; a write counts only when the browser has finished it. */
+  async function use(mode, action) {
+    try {
+      database ??= await open();
+      const transaction = database.transaction(PART, mode);
+      const finished = new Promise((done, failed) => { transaction.oncomplete = done; transaction.onabort = failed; });
+      const [result] = await Promise.all([answer(action(transaction.objectStore(PART))), finished]);
+      return { result };
+    } catch {
+      database = null; // to be opened again next time
+      lasting = false;
+      return null;
+    }
+  }
+  async function change(key, value, action) {
+    here.set(key, value);
+    if (!await use('readwrite', action) || here.get(key) !== value) return;
+    here.delete(key);
+    lasting = here.size === 0;
+  }
+  return {
+    get lasting() { return lasting; },
+    async get(key) {
+      if (here.has(key)) return here.get(key);
+      return (await use('readonly', (part) => part.get(key)))?.result ?? null;
+    },
+    /** The value is copied at once. */
+    put(key, value) {
+      const copy = structuredClone(value);
+      return change(key, copy, (part) => part.put(copy, key));
+    },
+    remove: (key) => change(key, null, (part) => part.delete(key)),
+  };
+}
+return { createStore };
+})();
+
+// src/app/main.js
+const module35 = (() => {
+const { loadState, saveState, StateError } = module2;
+const { BatteryError } = module3;
+const { CartridgeError } = module11;
+const { download, fileName, readBytes } = module12;
+const { createGuide } = module14;
+const { createNote } = module15;
+const { $, choose, tell } = module13;
+const { play } = module31;
+const { FASTEST } = module30;
+const { COLOURS, fitScreen } = module32;
+const { drawScreen, showSlots, SLOTS } = module33;
+const { createStore } = module34;
+
+const SPEEDS = { 'speed-half': 0.5, 'speed-1': 1, 'speed-2': 2, 'speed-4': 4 };
+const HUNG = 'The game has stopped: it ran into something that is no instruction. Press Restart or load a saved moment. If it happens again, the file may be damaged.';
+
+const store = createStore(() => window.indexedDB);
+const note = createNote(), guide = createGuide();
+let game = null; // what play() gives
+let paused = false, speed = 1, fast = false;
+let colours = 'green';
+let slot = 1, moments = {}; // the saved moments of this game, by slot
+
+// --- What the browser keeps ----------------------------------------------------
+
+async function kept(action) {
+  const result = await action;
+  $('storage-note').hidden = store.lasting;
+  return result;
+}
+const saveKey = (key) => `save/${key}`;
+const slotKey = (key, number) => `state/${key}/${number}`;
+
+// --- Games ---------------------------------------------------------------------
+
+/** Puts a game on the screen, which is a new one or one that ran before. */
+function use(next) {
+  game?.controls.releaseAll();
+  if (game?.key !== next.key) {
+    moments = {};
+    readSlots(next.key);
+  }
+  game = next;
+  tell('game', game.name);
+  tell('warnings', game.warnings.join(' '));
+  document.title = `${game.name}, Game Boy emulator`;
+  $('empty').hidden = true;
+  $('screen').hidden = $('controls').hidden = false;
+  $('save-out').disabled = !game.saved();
+  pause(false);
+  note.clear();
+  show();
+  $('screen').focus();
+}
+/** Goes back to a game that ran before, with its own save. */
+function back(before) {
+  game.keeper.now();
+  before.gameboy.cartridge.unsaved = true;
+  use(before);
+}
+/** Replaces the game that runs, if there is one, and offers the way back. */
+function replace(next, text) {
+  const before = game;
+  before?.keeper.now();
+  use(next);
+  if (before) note.say(text, () => back(before));
+}
+
+async function openGame(file, name) {
+  const fresh = play({ file, name }); // refuses a file that cannot be played
+  const key = fresh.key;
+  game?.keeper.now();
+  const save = await kept(store.get(saveKey(key)));
+  const keep = (bytes) => kept(store.put(saveKey(key), { bytes, when: Date.now() }));
+  replace(play({ file, name, save: save?.bytes, keep }), game && `${game.name} was closed.`);
+}
+function openSave(bytes) {
+  const next = game.again(bytes);
+  replace(next, 'The save was put on the cartridge, and the game started again.');
+  next.gameboy.cartridge.unsaved = true;
+}
+function openMoment(bytes, from) {
+  const { gameboy } = game, before = saveState(gameboy);
+  loadState(gameboy, bytes);
+  show();
+  note.say(`${from} was loaded.`, () => { loadState(gameboy, before); show(); });
+}
+
+const isMoment = (bytes) => String.fromCharCode(...bytes.subarray(0, 4)) === 'GBST';
+const isSave = (name) => /\.(sav|srm)$/i.test(name);
+
+async function openFile(file) {
+  guide.close();
+  try {
+    const bytes = await readBytes(file);
+    if (!game && (isMoment(bytes) || isSave(file.name))) note.say('This is a saved game. Open the game first, then this file.');
+    else if (isMoment(bytes)) openMoment(bytes, 'The moment in the file');
+    else if (isSave(file.name)) openSave(bytes);
+    else await openGame(bytes, file.name.replace(/\.[^.]*$/, '') || file.name);
+  } catch (e) {
+    const known = [CartridgeError, StateError, BatteryError].some((kind) => e instanceof kind);
+    note.say(known ? e.message : 'This file could not be opened.');
+  }
+}
+for (const id of ['open', 'open-first']) $(id).addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', () => {
+  const [file] = $('file').files;
+  if (file) openFile(file);
+  $('file').value = ''; // the same file may be opened again
+});
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const [file] = e.dataTransfer.files;
+  if (file) openFile(file);
+});
+
+function leave() { game?.keeper.now(); }
+window.addEventListener('pagehide', leave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leave(); });
+
+// --- Pause, restart, speed -------------------------------------------------------
+
+function pause(on) {
+  paused = on;
+  $('pause').textContent = paused ? 'Continue' : 'Pause';
+}
+$('pause').addEventListener('click', () => pause(!paused));
+$('restart').addEventListener('click', () => replace(game.again(), 'The game was started again.'));
+for (const [id, value] of Object.entries(SPEEDS)) {
+  $(id).addEventListener('click', () => { speed = value; choose(Object.keys(SPEEDS), id); });
+}
+
+// --- Saved moments ---------------------------------------------------------------
+
+async function readSlots(key) {
+  const mine = moments;
+  for (const number of SLOTS) {
+    const moment = await kept(store.get(slotKey(key, number)));
+    if (!(number in mine)) mine[number] = moment; // something may have been saved there meanwhile
+  }
+  if (mine === moments) refreshSlots();
+}
+const refreshSlots = () => showSlots(moments, slot, COLOURS[colours]);
+
+function pickSlot(number) {
+  slot = number;
+  refreshSlots();
+}
+for (const number of SLOTS) $(`slot-${number}`).addEventListener('click', () => pickSlot(number));
+
+function putMoment(key, number, moment) {
+  if (key === game.key) moments[number] = moment;
+  kept(moment ? store.put(slotKey(key, number), moment) : store.remove(slotKey(key, number)));
+  refreshSlots();
+}
+function saveMoment() {
+  const { gameboy, key } = game, number = slot, old = moments[number];
+  putMoment(key, number, { bytes: saveState(gameboy), screen: gameboy.bus.ppu.screen.slice(), when: Date.now() });
+  note.say(`Saved in slot ${number}.`, old && (() => putMoment(key, number, old)));
+}
+function loadMoment() {
+  const moment = moments[slot];
+  if (!moment) return note.say(`Slot ${slot} is empty.`);
+  try { openMoment(moment.bytes, `Slot ${slot}`); } catch (e) { note.say(e.message); }
+}
+$('save').addEventListener('click', saveMoment);
+$('load').addEventListener('click', loadMoment);
+$('state-out').addEventListener('click', () => download(fileName(game.name, '.gbstate'), saveState(game.gameboy)));
+$('save-out').addEventListener('click', () => download(fileName(game.name, '.sav'), game.saved()));
+
+// --- Keys --------------------------------------------------------------------------
+
+const KEYS = { KeyP: () => pause(!paused), KeyS: saveMoment, KeyL: loadMoment };
+for (const number of SLOTS) KEYS[`Digit${number}`] = () => pickSlot(number);
+
+window.addEventListener('keydown', (e) => {
+  if (!game || guide.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.code === 'Enter' || e.code === 'Space') && e.target.closest?.('button')) return; // it presses the button
+  if (game.controls.down(e.code)) { /* a button of the console */ }
+  else if (e.code === 'Space') fast = true;
+  else if (KEYS[e.code]) { if (!e.repeat) KEYS[e.code](); }
+  else return;
+  e.preventDefault();
+});
+window.addEventListener('keyup', (e) => {
+  game?.controls.up(e.code);
+  if (e.code === 'Space') fast = false;
+});
+window.addEventListener('blur', () => {
+  game?.controls.releaseAll();
+  fast = false;
+});
+// After a click with the mouse the keys go to the game again. `detail` is 0 for a click from the keyboard.
+document.addEventListener('click', (e) => { if (game && !guide.open && e.detail > 0 && e.target.closest('button')) $('screen').focus(); });
+
+// --- The picture ---------------------------------------------------------------------
+
+function useColours(name) {
+  colours = name;
+  choose(['colours-green', 'colours-grey'], `colours-${name}`);
+  if (game) { show(); refreshSlots(); }
+}
+for (const name of Object.keys(COLOURS)) {
+  $(`colours-${name}`).addEventListener('click', () => { useColours(name); kept(store.put('colours', name)); });
+}
+kept(store.get('colours')).then((name) => { if (name in COLOURS) useColours(name); });
+
+function show() {
+  drawScreen($('screen'), game.gameboy.bus.ppu.screen, COLOURS[colours]);
+}
+function resize() {
+  const room = $('stage').getBoundingClientRect(), { width, height } = fitScreen(room.width, room.height, window.devicePixelRatio || 1);
+  $('screen').style.width = `${width}px`;
+  $('screen').style.height = `${height}px`;
+}
+
+let last = null;
+/** `now` is the moment of the picture. That comes more evenly than the calls, so the game runs evenly, too. */
+function frame(now) {
+  const passed = (now - (last ?? now)) / 1000;
+  last = now;
+  note.look(now);
+  if (game) {
+    resize();
+    if (!paused && !guide.open) {
+      game.run(passed, fast ? FASTEST : speed);
+      show();
+    }
+    game.keeper.look(now);
+    tell('overlay', game.gameboy.cpu.locked ? HUNG : paused ? 'Paused. Press P to go on.' : '');
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+return {  };
+})();
+
+</script>
+</body>
+</html>

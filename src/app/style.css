@@ -1,0 +1,70 @@
+:root {
+  --ground: #1f2129; --panel: #2a2d37; --raised: #3a3e4b; --line: #4b5060;
+  --ink: #eef0f5; --quiet: #aeb4c4; --button: #b13a6c; --button-ink: #fff; --warning: #ffb38a; --focus: #f2c14e;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+h1, h2, h3, p, dl, dd, ul { margin: 0; } /* before every other margin, because it weighs as little as they do */
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 272px;
+  background: var(--ground); color: var(--ink);
+  font: 15px/1.45 "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
+}
+main { position: relative; min-width: 0; min-height: 0; padding: 20px 20px 0; display: grid; grid-template: minmax(0, 1fr) 64px / minmax(0, 1fr); }
+#stage { position: relative; min-width: 0; min-height: 0; display: grid; place-content: safe center; overflow: auto; }
+#screen { display: block; image-rendering: pixelated; border-radius: 2px; }
+#overlay {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  padding: 12px 18px; border-radius: 6px; width: max-content; max-width: min(420px, 100% - 24px);
+  background: var(--panel); text-align: center;
+}
+#empty { max-width: 420px; padding: 4px; }
+#empty h2 { font-size: 24px; font-weight: 650; color: var(--ink); margin-bottom: 6px; }
+#empty button { width: auto; padding: 10px 20px; margin: 18px 0 30px; }
+#notes { display: grid; place-items: center; min-width: 0; }
+#note { display: flex; align-items: center; gap: 14px; max-width: 100%; }
+#note button { width: auto; padding: 5px 12px; }
+aside { background: var(--panel); padding: 20px 22px 24px; overflow-y: auto; }
+aside > * + *, #controls > * + * { margin-top: 22px; }
+section > * + * { margin-top: 10px; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+header button { width: auto; padding: 5px 12px; }
+h1 { font-size: 16px; font-weight: 650; }
+h2 { font-size: 13px; font-weight: 600; color: var(--quiet); }
+#game { font-size: 20px; line-height: 1.25; font-weight: 650; overflow-wrap: anywhere; }
+.quiet { color: var(--quiet); font-size: 13px; }
+.warning { color: var(--warning); font-size: 13px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: center; }
+kbd {
+  display: inline-block; min-width: 24px; padding: 1px 7px; text-align: center; font: inherit; font-size: 13px;
+  border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--raised);
+}
+.row, .choice, #slots { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.choice { gap: 0; border-radius: 6px; background: var(--ground); padding: 3px; }
+button {
+  width: 100%; padding: 9px 10px; border: 0; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer;
+  background: var(--button); color: var(--button-ink);
+}
+button:hover:not(:disabled) { filter: brightness(1.12); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.plain { background: var(--raised); color: var(--ink); font-weight: 400; }
+.choice button { padding: 6px 4px; background: none; color: var(--quiet); font-weight: 400; }
+.choice button[aria-pressed="true"] { background: var(--raised); color: var(--ink); font-weight: 600; }
+#slots button { padding: 3px 3px 2px; background: var(--ground); color: var(--quiet); font-size: 13px; line-height: 1.3; border: 1px solid transparent; }
+#slots canvas { display: block; width: 100%; border-radius: 3px; background: var(--raised); }
+#slots button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#screen:focus-visible, #guide:focus-visible { outline: 0; }
+#guide { position: absolute; inset: 0; overflow-y: auto; padding: 0 32px 40px; background: var(--panel); border-right: 1px solid var(--ground); outline: 0; }
+#guide > * { max-width: 640px; margin-left: auto; margin-right: auto; }
+#guide header { position: sticky; top: 0; padding: 20px 0 12px; background: var(--panel); }
+#guide h2 { font-size: 24px; font-weight: 650; color: var(--ink); }
+#guide h3 { font-size: 16px; font-weight: 600; margin-top: 26px; margin-bottom: 8px; }
+#guide p + p, #guide p + dl, #guide p + ul { margin-top: 12px; }
+#guide ul { padding-left: 20px; }
+#guide li + li { margin-top: 6px; }
+@media (max-width: 720px) {
+  body { grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr); }
+}

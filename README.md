@@ -1,8 +1,24 @@
 # Game Boy emulator
 
-An emulator of the original Game Boy (DMG, 1989) that will run in one offline browser page. It is being built in six batches. **So far the machine itself is complete: processor, memory, cartridges, picture, timer, interrupts and buttons. It can be saved at any moment, and it keeps what a game saves by itself. There is no page to open yet.**
+An emulator of the original Game Boy (DMG, 1989) in one offline browser page. You open a `.gb` file of your own, play with the keyboard, save and load at any moment, and change the speed. No Game Boy Color and no sound.
 
-Planned: you open a `.gb` file of your own, play with the keyboard, save and load at any moment, and change the speed. No Game Boy Color and no sound. No games are included, and the page will never download any.
+**No games are included, and the page never downloads anything.**
+
+## Play
+
+Open `gameboy.html` by double-clicking it, then pick a `.gb` file or drop it on the page. The button **Guide** explains the rest.
+
+| Key | What it does |
+| --- | --- |
+| Arrow keys | Directions |
+| X, Z | A, B |
+| Enter, Backspace | Start, Select |
+| Space (held) | As fast as the computer can |
+| P | Pause |
+| 1 to 4 | Choose a slot |
+| S, L | Save and load the moment in the chosen slot |
+
+What a game saves on its cartridge is kept by itself, in the browser. Both this save and any moment can also go to a file and come back from it.
 
 ## What works now
 
@@ -44,13 +60,25 @@ Saving:
 - a state is refused with a plain reason if it is damaged, belongs to another game or comes from another version of this emulator, and the running game is left as it was
 - what a game saves on its cartridge can be kept in a `.sav` file, in the form that other emulators use, with the clock of an MBC3; the clock goes on by the time in which nobody played
 
+The page:
+
+- the picture as large as whole dots allow, in green or grey
+- half, normal, double and fourfold speed, a pause, and full speed as long as Space is held
+- four slots for each game, with pictures, and **Undo** after loading, saving over, restarting or opening another game
+- two opposite directions cannot be held together, as on the real control cross
+- if the browser does not let the page keep anything, it says so, and files still work
+
 ## Tests
 
-Needs Node.js 22, nothing else:
+Needs Node.js 22:
 
 ```
+npm install
 npm test
+npm run build
 ```
+
+`npm run build` puts everything into `gameboy.html`. The emulator itself uses no other packages; `jsdom`, `@napi-rs/canvas` and `fake-indexeddb` are for the tests of the page.
 
 The arithmetic is tested with every possible input against a second way of working it out. Small programs written for the tests multiply, copy memory, call themselves and add long decimal numbers.
 
@@ -82,6 +110,16 @@ The cartridges in the tests are made up: numbers with a header.
 | `src/sound.js` | Which sound channels are still playing |
 | `src/bus.js` | Which address belongs to which part, and the copying of sprites |
 | `src/gameboy.js` | The whole machine, ready to run a game |
+| `src/app/main.js` | The page: what the buttons and keys do, and the picture |
+| `src/app/play.js` | A game in the machine with its save |
+| `src/app/runner.js` | Runs the machine at the chosen speed |
+| `src/app/controls.js` | Which key is which button |
+| `src/app/screen.js` | Colours and size of the picture |
+| `src/app/slots.js`, `note.js`, `guide.js`, `files.js`, `page.js` | The other parts of the page |
+| `src/app/keeper.js` | Notices when a game has saved |
+| `src/app/store.js` | Keeps saves in the browser |
+| `src/app/page.html`, `style.css` | The page with its guide, and how it looks |
+| `tools/build.mjs` | Packs everything into `gameboy.html` |
 
 The processor knows nothing about the rest of the machine. It gets a `bus` (`src/bus.js`) with four functions and calls exactly one of them in every machine cycle:
 

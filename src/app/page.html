@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Boy emulator</title>
+<style>
+/* STYLE */
+</style>
+</head>
+<body>
+<main>
+  <div id="stage">
+    <canvas id="screen" width="160" height="144" tabindex="0" role="img" aria-label="The screen of the console" hidden></canvas>
+    <p id="overlay" role="status" hidden></p>
+    <div id="empty">
+      <h2>Open a game to begin</h2>
+      <p>Pick a <b>.gb</b> file from your computer, or drop it anywhere on this page.</p>
+      <button id="open-first" type="button">Open a game</button>
+      <dl>
+        <dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>Directions</dd>
+        <dt><kbd>X</kbd></dt><dd>A</dd>
+        <dt><kbd>Z</kbd></dt><dd>B</dd>
+        <dt><kbd>Enter</kbd></dt><dd>Start</dd>
+        <dt><kbd>Backspace</kbd></dt><dd>Select</dd>
+      </dl>
+    </div>
+  </div>
+  <div id="notes" role="status">
+    <p id="note" hidden><span id="note-text"></span> <button id="undo" type="button" class="plain" hidden>Undo</button></p>
+  </div>
+  <article id="guide" aria-labelledby="guide-title" tabindex="-1" hidden>
+    <header>
+      <h2 id="guide-title">Guide</h2>
+      <button id="close-guide" type="button">Close</button>
+    </header>
+    <p>This page plays games of the original Game Boy. No games are included: you open files of your own, which usually end in <b>.gb</b>. A ZIP file has to be unpacked first.</p>
+    <h3>Keys</h3>
+    <dl>
+      <dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>Directions</dd>
+      <dt><kbd>X</kbd></dt><dd>A</dd>
+      <dt><kbd>Z</kbd></dt><dd>B, just left of the X</dd>
+      <dt><kbd>Enter</kbd></dt><dd>Start</dd>
+      <dt><kbd>Backspace</kbd></dt><dd>Select</dd>
+      <dt><kbd>Space</kbd></dt><dd>As fast as this computer can, while you hold it</dd>
+      <dt><kbd>P</kbd></dt><dd>Pause, and go on</dd>
+      <dt><kbd>1</kbd> to <kbd>4</kbd></dt><dd>Choose a slot for saved moments</dd>
+      <dt><kbd>S</kbd></dt><dd>Save this moment in the chosen slot</dd>
+      <dt><kbd>L</kbd></dt><dd>Load the moment in the chosen slot</dd>
+    </dl>
+    <h3>Two ways of saving</h3>
+    <p><b>Inside the game.</b> Many games have a save of their own, which a battery in the cartridge kept. Save as the game tells you. The page keeps it by itself and puts it back when you open the same game again.</p>
+    <p><b>Saved moments.</b> The four slots work in every game and at any time. Loading one puts back everything as it was, also the game's own save, so what you have saved inside the game since then is gone.</p>
+    <p>If you load, save over or restart something by mistake, press <b>Undo</b> under the picture. It is there for 20 seconds.</p>
+    <h3>Where your saves are</h3>
+    <p>They stay in this browser on this computer, and nothing is ever sent anywhere. Clearing the browser's data deletes them, and some browsers lose them when this page is moved to another folder. For anything you care about, make a file now and then:</p>
+    <ul>
+      <li><b>Cartridge save</b> makes a <b>.sav</b> file of the game's own save. Most other emulators can read it.</li>
+      <li><b>This moment</b> makes a <b>.gbstate</b> file, which only this page can read.</li>
+      <li><b>Open a file</b> takes both back while the game they belong to is running.</li>
+    </ul>
+    <p>Play a game in one tab at a time. In two tabs each would write over the saves of the other.</p>
+    <h3>What it cannot do</h3>
+    <ul>
+      <li>There is no sound.</li>
+      <li>Games that were made only for the Game Boy Color do not run. Those for both show in four shades, as on the original.</li>
+      <li>There is no link cable, so nothing for two players with two consoles.</li>
+      <li>A few cartridges with special hardware are refused, among them the camera and the ones that feel how you tilt them.</li>
+    </ul>
+    <h3>If something is wrong</h3>
+    <ul>
+      <li>The keys do nothing: click on the picture once.</li>
+      <li>The game runs too slowly: choose 1× and close other tabs that are busy.</li>
+      <li>The game stops or shows nonsense: press <b>Restart</b>. If that does not help, the file may be damaged, or the game does something that is not covered here.</li>
+    </ul>
+  </article>
+</main>
+<aside>
+  <header>
+    <h1>Game Boy emulator</h1>
+    <button id="show-guide" type="button" class="plain" aria-expanded="false" aria-controls="guide">Guide</button>
+  </header>
+  <section>
+    <p id="game" hidden></p>
+    <p id="warnings" class="warning" hidden></p>
+    <button id="open" type="button" class="plain">Open a file</button>
+    <input id="file" type="file" hidden>
+    <p id="storage-note" class="warning" hidden>This browser does not keep saved games for this page. Save them to a file before you close it.</p>
+  </section>
+  <div id="controls" hidden>
+    <section>
+      <div class="row">
+        <button id="pause" type="button" title="Key P">Pause</button>
+        <button id="restart" type="button" class="plain">Restart</button>
+      </div>
+      <h2 id="speed-title">Speed</h2>
+      <div id="speeds" class="choice" role="group" aria-labelledby="speed-title">
+        <button id="speed-half" type="button" aria-pressed="false">½×</button>
+        <button id="speed-1" type="button" aria-pressed="true">1×</button>
+        <button id="speed-2" type="button" aria-pressed="false">2×</button>
+        <button id="speed-4" type="button" aria-pressed="false">4×</button>
+      </div>
+      <p class="quiet">Hold <kbd>Space</kbd> to go as fast as this computer can.</p>
+    </section>
+    <section>
+      <h2 id="slots-title">Saved moments</h2>
+      <div id="slots" role="group" aria-labelledby="slots-title">
+        <button id="slot-1" type="button" aria-label="Slot 1" aria-pressed="true"><canvas width="160" height="144"></canvas><span>1</span></button>
+        <button id="slot-2" type="button" aria-label="Slot 2" aria-pressed="false"><canvas width="160" height="144"></canvas><span>2</span></button>
+        <button id="slot-3" type="button" aria-label="Slot 3" aria-pressed="false"><canvas width="160" height="144"></canvas><span>3</span></button>
+        <button id="slot-4" type="button" aria-label="Slot 4" aria-pressed="false"><canvas width="160" height="144"></canvas><span>4</span></button>
+      </div>
+      <p id="slot-info" class="quiet"></p>
+      <div class="row">
+        <button id="save" type="button" title="Key S">Save</button>
+        <button id="load" type="button" title="Key L" disabled>Load</button>
+      </div>
+    </section>
+    <section>
+      <h2>Save to a file</h2>
+      <div class="row">
+        <button id="state-out" type="button" class="plain">This moment</button>
+        <button id="save-out" type="button" class="plain">Cartridge save</button>
+      </div>
+      <p class="quiet"><b>Open a file</b> brings both back.</p>
+    </section>
+    <section>
+      <h2 id="colours-title">Colours</h2>
+      <div class="choice" role="group" aria-labelledby="colours-title">
+        <button id="colours-green" type="button" aria-pressed="true">Green</button>
+        <button id="colours-grey" type="button" aria-pressed="false">Grey</button>
+      </div>
+    </section>
+  </div>
+</aside>
+<script>
+/* CODE */
+</script>
+</body>
+</html>

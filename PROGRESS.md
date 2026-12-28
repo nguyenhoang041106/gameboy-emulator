@@ -7,9 +7,23 @@
 | 3 | Picture: tiles, sprites, screen | done |
 | 4 | Buttons, timer, interrupts | done |
 | 5 | Save states, accuracy fixes | done |
-| 6 | Page, guide, final review | not started |
+| 6 | Page, guide, final review | done |
 
 Agreed limits: original Game Boy only, no sound, no games included or downloaded.
+
+## State after batch 6
+
+- Version 1.0.0. 596 tests pass.
+- The whole page is one file, `gameboy.html`, about 100 KB, made by `npm run build`. It loads nothing from anywhere, and its own rules forbid the browser to do so.
+- The page was tested in jsdom, a browser made for tests, with a made-up game, a made-up picture area and a made-up store for saves. The clicks, keys, files, slots, undo, the guide and coming back after closing the page all ran there.
+- 320 deliberate mistakes were put into the code of the page. The first run of the tests missed 63 of them. Each of those was read, and tests were added for the ones that a player could notice. The rest change nothing that matters, such as a message that stays a thousandth of a second longer.
+- All six comparisons with mGBA were run again on the finished code, some with fewer programs than before (5,000 for the interrupts, 400 for the pictures, 400 for the save files). They show no new difference.
+
+Good to know:
+
+- The keys go by their place on the keyboard, so on a German or French one Z and X are the two keys at the bottom left as well.
+- After a pause of more than a tenth of a second, for example in a hidden tab, the game goes on from where it was and does not catch up.
+- A save of the game itself is kept one second after the game has stopped writing it, and when the page is closed or hidden.
 
 ## State after batch 5
 
@@ -70,7 +84,7 @@ Only described, not compared: `STOP`, the link cable and where the divider stand
 Known to be simpler than the real machine at that time (see batch 5 for what has changed):
 
 - After `STOP` the machine goes on at once. The real one needs a moment until its clock is steady, and its screen goes blank meanwhile.
-- Opposite directions can be held together, which the cross on a real Game Boy does not allow. The page will have to prevent it.
+- Opposite directions can be held together, which the cross on a real Game Boy does not allow. The page prevents it since batch 6.
 - Pressing a button works at once and cleanly. On the real machine the contacts bounce.
 
 ## State after batch 3
@@ -127,8 +141,7 @@ Where the descriptions disagree or are silent:
 
 ## Not done or not known
 
-- The picture is worked out but not shown anywhere yet, and nothing has run in a browser. The page comes with batch 6.
+- The page has never been opened in a real browser. So its layout, the feel of the keys, the speed on another computer and the saves after a real close still have to be looked at.
 - No real game and no published test program for the Game Boy has been run; those come as ROM files, and none were downloaded. Only made-up programs have run.
-- Save states and save files exist as bytes only. Storing them and offering them as files is for the page in batch 6.
 - The sound channels and save files have been compared with mGBA only, not with a real Game Boy.
 - A second Game Boy on the link cable is not planned.
