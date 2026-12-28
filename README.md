@@ -141,3 +141,5 @@ The finished picture is in `gameboy.bus.ppu.screen`: 160 times 144 bytes, one fo
 ## Licence
 
 MIT, see LICENSE.
+
+Game Boy is a trademark of Nintendo. This project is not connected with Nintendo and contains no games, no logo and no start-up program of theirs.
